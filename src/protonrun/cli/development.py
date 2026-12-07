@@ -272,7 +272,13 @@ def prepare_command(
 ) -> Command | None:
     installation = use.installation
     active = any(value != "auto" for _, value in settings.graphics.entries)
-    host = observe(os.environ, detailed=args.plan) if args.plan or active else None
+    preferences = dict(settings.graphics.entries)
+    detailed = args.plan or preferences.get("dxvk_gpl") == "on"
+    versions = any(
+        key.startswith(("gamescope_", "mangohud_")) and value != "auto"
+        for key, value in preferences.items()
+    )
+    host = observe(os.environ, detailed=detailed, versions=versions) if detailed or active else None
     contribution = graphics.plan(os.environ, installation, settings, host)
     command = graphics.wrap(
         backend_plan(args, locations, request, settings, use, observed, contribution.environment),

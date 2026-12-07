@@ -1,0 +1,121 @@
+"""DXVK and MangoHud preset compilation for a single child process."""
+
+import re
+
+from protonrun.core.graphics import Capability, State
+from protonrun.core.graphics_options import MANGO_INDICATORS
+from protonrun.core.installations import Installation
+
+DXVK_PRESETS = {
+    "off": "0",
+    "fps": "fps",
+    "basic": "fps,devinfo,gpuload",
+    "performance": "fps,frametimes,gpuload,memory",
+    "full": "full",
+}
+DXVK_STYLE = {"dxvk_hud_scale": "scale", "dxvk_hud_opacity": "opacity"}
+MANGO_PRESETS = {
+    "fps": ("fps",),
+    "basic": ("fps", "cpu_stats", "gpu_stats"),
+    "performance": ("fps", "frametime", "gpu_stats", "vram", "frame_timing"),
+}
+MANGO_FIELDS = {
+    "mangohud_position": "position",
+    "mangohud_font_size": "font_size",
+    "mangohud_opacity": "alpha",
+    "mangohud_fps": "fps_limit",
+    "mangohud_toggle": "toggle_hud",
+}
+MANGO_KEYS = frozenset(MANGO_FIELDS) | {"mangohud_preset", "mangohud_items"}
+MANGO_EXTERNAL = {
+    "MANGOHUD_CONFIG",
+    "MANGOHUD_CONFIGFILE",
+    "MANGOHUD_PRESETSFILE",
+    "MANGOHUD_FPS_LIMIT",
+}
+
+
+def dxvk_hud(options: dict[str, str], installation: Installation) -> dict[str, str]:
+    if not (options.keys() & {"dxvk_hud", "dxvk_hud_items", *DXVK_STYLE}):
+        return {}
+    hud = dxvk_items(options, installation)
+    style = [f"{flag}={options[key]}" for key, flag in DXVK_STYLE.items() if key in options]
+    return {"DXVK_HUD": ",".join((hud, *style))}
+
+
+def dxvk_items(options: dict[str, str], installation: Installation) -> str:
+    preset = options.get("dxvk_hud", "off")
+    items = options.get("dxvk_hud_items")
+    if (preset == "custom") != (items is not None):
+        raise ValueError("DXVK custom preset requires dxvk_hud_items and vice versa")
+    if preset == "off" and options.keys() & DXVK_STYLE.keys():
+        raise ValueError("DXVK HUD style requires an enabled preset")
+    if items and "latency" in items.split(",") and installation.version != "GE-Proton11-17":
+        raise ValueError("DXVK latency indicator is unverified for the selected build")
+    return items if items is not None else DXVK_PRESETS[preset]
+
+
+def mango_config(options: dict[str, str]) -> dict[str, str]:
+    if not MANGO_KEYS.intersection(options):
+        return {}
+    if options.get("mangohud") != "on":
+        raise ValueError("MangoHud configuration requires mangohud=on")
+    preset = options.get("mangohud_preset", "basic")
+    items = options.get("mangohud_items")
+    if (preset == "custom") != (items is not None):
+        raise ValueError("MangoHud custom preset requires mangohud_items and vice versa")
+    selected = tuple(items.split(",")) if items is not None else MANGO_PRESETS[preset]
+    channels = [f"{item}=0" for item in MANGO_INDICATORS if item not in selected]
+    channels.extend(f"{item}=1" for item in selected)
+    fields = [f"{flag}={options[key]}" for key, flag in MANGO_FIELDS.items() if key in options]
+    return {"MANGOHUD_CONFIG": ",".join(("legacy_layout=0", *channels, *fields))}
+
+
+def check_overlays(options: dict[str, str], occupied: set[str]) -> None:
+    dxvk = options.get("dxvk_hud", "off") != "off"
+    mango = options.get("mangohud") == "on"
+    if dxvk and mango and options.get("allow_dual_hud") != "on":
+        raise ValueError("Both overlays require allow_dual_hud=on")
+    if options.get("allow_dual_hud") == "on" and not (dxvk and mango):
+        raise ValueError("allow_dual_hud requires both typed overlays to be enabled")
+    check_external_overlays(dxvk, mango, options, occupied)
+
+
+def check_external_overlays(
+    dxvk: bool, mango: bool, options: dict[str, str], occupied: set[str]
+) -> None:
+    if dxvk and options.get("mangohud") != "off" and "MANGOHUD" in occupied:
+        raise ValueError("DXVK HUD conflicts with external MANGOHUD")
+    if mango and options.get("dxvk_hud") != "off" and "DXVK_HUD" in occupied:
+        raise ValueError("MangoHud conflicts with external DXVK_HUD")
+    if MANGO_KEYS.intersection(options) and (external := MANGO_EXTERNAL & occupied):
+        raise ValueError(f"MangoHud customization conflicts with {min(external)}")
+
+
+def check_limiters(options: dict[str, str], occupied: set[str]) -> None:
+    limiters = ("dxvk_fps", "mangohud_fps", "gamescope_fps")
+    active = {key for key in limiters if int(options.get(key, "0")) > 0}
+    if len(active) > 1:
+        raise ValueError("Enable only one typed FPS limiter")
+    if not active:
+        return
+    check_external_limiters(active, occupied)
+    if options.get("mangohud") == "on" and not MANGO_KEYS.intersection(options):
+        raise ValueError("FPS limiter with MangoHud requires explicit typed overlay configuration")
+
+
+def check_external_limiters(active: set[str], occupied: set[str]) -> None:
+    if "MANGOHUD_FPS_LIMIT" in occupied:
+        raise ValueError("Typed FPS limiter conflicts with MANGOHUD_FPS_LIMIT")
+    if active - {"dxvk_fps"} and occupied & {"DXVK_CONFIG", "DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"}:
+        raise ValueError("FPS limiter conflicts with external DXVK configuration")
+    if active - {"mangohud_fps"} and occupied & (MANGO_EXTERNAL | {"MANGOHUD"}):
+        raise ValueError("FPS limiter conflicts with external MangoHud configuration")
+
+
+def mango_customization(available: Capability, version: str | None) -> Capability:
+    if available.state != State.SUPPORTED:
+        return available
+    if version is not None and re.fullmatch(r"0\.8\.\d+", version):
+        return available
+    return Capability(State.UNKNOWN, "Typed MangoHud settings require a recognized 0.8 release")

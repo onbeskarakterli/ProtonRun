@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from protonrun.core.graphics import PCI_ADDRESS
+from protonrun.core.graphics_options import PCI_ADDRESS
 
 VENDORS = {"0x1002": "AMD", "0x10de": "NVIDIA", "0x8086": "Intel"}
 AMD_GC = {

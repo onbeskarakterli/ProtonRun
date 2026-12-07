@@ -5,10 +5,12 @@ from collections.abc import Mapping
 from dataclasses import asdict, replace
 
 from protonrun.core.commands import Command
-from protonrun.core.graphics import OPTIONS, GraphicsSettings
+from protonrun.core.graphics import GraphicsSettings
+from protonrun.core.graphics_options import OPTIONS
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
 from protonrun.core.settings import LaunchSettings
+from protonrun.graphics.catalog import catalog
 from protonrun.graphics.resolver import GraphicsPlan, Host, observe, report, resolve
 from protonrun.graphics.selection import physical_device, selection
 
@@ -58,6 +60,10 @@ def show_hardware(environment: Mapping[str, str]) -> None:
     print(json.dumps(hardware_report(observe(environment, detailed=True)), indent=2))
 
 
+def show_catalog() -> None:
+    print(json.dumps(catalog(), indent=2))
+
+
 def plan(
     environment: Mapping[str, str],
     installation: Installation,
@@ -87,7 +93,9 @@ def show_plan(
     graphics: GraphicsPlan,
     paths: PrefixPaths,
 ) -> None:
-    effective = dict.fromkeys(OPTIONS, "auto") | dict(settings.graphics.entries)
+    effective = {key: option.default for key, option in OPTIONS.items()} | dict(
+        settings.graphics.entries
+    )
     print(
         json.dumps(
             {

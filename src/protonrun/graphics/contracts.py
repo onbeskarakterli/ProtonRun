@@ -13,6 +13,7 @@ PROTON_OPTIONS = {
     "esync": "PROTON_NO_ESYNC",
     "fsync": "PROTON_NO_FSYNC",
     "ntsync": "PROTON_NO_NTSYNC",
+    "nvapi": "PROTON_DISABLE_NVAPI",
 }
 COMPAT_FLAGS = {
     "wayland": b"wayland",
@@ -21,6 +22,7 @@ COMPAT_FLAGS = {
     "esync": b"noesync",
     "fsync": b"nofsync",
     "ntsync": b"nontsync",
+    "nvapi": b"disablenvapi",
 }
 GE_11 = re.compile(r"GE-Proton11-\d+")
 VALVE_10 = re.compile(r"Proton[- ]10\.0(?:-\d+)?")
@@ -29,6 +31,12 @@ COMPONENT_OPTIONS = {
     "dxvk_hud": "DXVK_HUD",
     "dxvk_fps": "DXVK_CONFIG",
     "vkd3d_cache": "VKD3D_SHADER_CACHE_PATH",
+    "dxvk_hud_items": "DXVK_HUD",
+    "dxvk_hud_scale": "DXVK_HUD",
+    "dxvk_hud_opacity": "DXVK_HUD",
+    "dxvk_gpl": "DXVK_CONFIG",
+    "dxvk_log": "DXVK_LOG_LEVEL",
+    "vkd3d_log": "VKD3D_DEBUG",
 }
 
 
@@ -76,6 +84,6 @@ def contract(option: str, name: str, source: bytes, scoped: bool) -> Capability:
 
 
 def proton_value(option: str, value: str) -> str:
-    if option in {"esync", "fsync", "ntsync"}:
+    if option in {"esync", "fsync", "ntsync", "nvapi"}:
         return "1"
     return "0" if value == "off" else "1"

@@ -56,6 +56,9 @@ activation is requested.
 
 ## Settings and upstream contracts
 
+See [advanced graphics options](advanced-graphics.md) for custom HUDs,
+translator diagnostics, Gamescope arguments, and the graphics option catalogue.
+
 Use a `graphics` object in global defaults or application launch options.
 Set a temporary override with repeatable `--graphics OPTION=VALUE` flags.
 Precedence is per key from factory defaults to global settings, saved profile,
@@ -68,7 +71,7 @@ variables stop an explicit typed choice rather than silently overriding it.
 | `gpu` | Lowercase PCI address such as `0000:03:00.0`. Mesa RADV and Intel use `DRI_PRIME=pci-0000_03_00_0!`. NVIDIA proprietary PRIME offload requires a single NVIDIA GPU and the observed Optimus Vulkan layer. Ambiguous PCI-to-Vulkan matches are rejected. |
 | `wayland` | `on` or `off` using verified GE `PROTON_ENABLE_WAYLAND`. Enabling needs an observed Wayland socket. |
 | `hdr` | `experimental` or `off` using GE `PROTON_ENABLE_HDR`. Experimental activation needs explicit native Wayland and observed hardware Vulkan. Display compatibility remains unverified. |
-| `dxvk_hud` | `fps`, `full`, or `off` using `DXVK_HUD`. |
+| `dxvk_hud` | Off by default. Also supports `fps`, `basic`, `performance`, `full`, and `custom` via `DXVK_HUD`. |
 | `dxvk_fps` | Integer 0–1000 using the verified DXGI and D3D9 frame-rate configuration keys. Zero leaves limit selection to upstream behavior. |
 | `vkd3d_cache` | `off` disables the internal VKD3D-Proton cache with `VKD3D_SHADER_CACHE_PATH=0`. |
 | `wined3d` | `on` or `off` using `PROTON_USE_WINED3D`. The fallback conflicts with an enabled DXVK HUD, DXVK frame cap, or experimental HDR. |
@@ -105,7 +108,8 @@ ProtonRun passes structured arguments in the order `gamescope --`,
 uses the Vulkan environment switch. Detection recognizes the legacy overlay
 layer and upstream CPU-family names such as `VK_LAYER_MANGOHUD_overlay_x86`
 and `VK_LAYER_MANGOHUD_overlay_x86_64`. A detected layer confirms host
-availability only. UMU container visibility still needs a real overlay test.
+availability. The maintainer confirmed overlay visibility in the UMU session
+described under [Arch Linux validation](#arch-linux-validation).
 [MangoHud 0.8.4 layer manifest](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/mangohud.json.in)
 
 Gamescope combined with typed GPU
@@ -141,7 +145,7 @@ processes. The maintainer's real Arch Linux results are recorded below.
 The maintainer observed both GPUs in sysfs and matched both to RADV Vulkan
 devices. The Radeon RX 7900 XT (RDNA 3) was at `0000:03:00.0`. The Ryzen 7
 7800X3D integrated GPU (RDNA 2) was at `0000:18:00.0`. The Vulkan loader
-and both devices reported API version 1.4.363. ProtonRun detected a GNOME
+and both devices reported API version 1.4.363. Both devices reported RADV driver version 26.3.1. ProtonRun detected a GNOME
 Wayland socket. MangoHud 0.8.4 was installed. The NTSync kernel module was
 available but unloaded, and GameMode and Gamescope were absent.
 
@@ -150,9 +154,15 @@ full DXVK HUD was visible and the DXVK 60 FPS limit took effect. Launches
 with native Wayland enabled and disabled succeeded, and normal shutdown
 returned exit code 0. With native Wayland enabled, the game initially
 opened at 1024×768. Changing its resolution in the game settings resolved
-that issue.
+that issue. After the MangoHud layer-detection correction, a MangoHud-enabled
+UMU launch completed with exit code 0, and the maintainer visually confirmed
+that the MangoHud overlay displayed correctly during the game session.
+
+A Direct Proton launch using a new temporary managed prefix also accepted
+explicit RX 7900 XT selection. The FPS-only DXVK HUD was visible, the 60 FPS
+limit took effect, and the game showed fresh settings as expected for the new
+prefix. The game closed normally.
 
 The successful launches confirm the tested configuration behavior. The
 actual rendering GPU and native Wayland protocol usage were not
-independently confirmed. End-to-end HDR and MangoHud visibility inside
-UMU remain unverified.
+independently confirmed. End-to-end HDR remains unverified.

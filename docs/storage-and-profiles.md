@@ -60,6 +60,9 @@ and `managed` or `external` for `owner`. Optional
 Settings and profiles without graphics load with upstream graphics
 defaults. Reading schema 1 leaves the file untouched. A save containing
 graphics writes schema 2 atomically; later edits preserve that revision.
+[Advanced graphics controls](advanced-graphics.md) use the same schema.
+Each graphics key inherits independently. Explicit `auto` clears an
+inherited value and delegates to upstream; the factory DXVK HUD preset is Off.
 Recent history still uses schema 1. The schema 0 backup and recovery
 workflow remains available.
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
+from protonrun.graphics import gamescope, hud, translation
 from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
 from protonrun.graphics.display import Display, display
@@ -30,7 +31,10 @@ GPU_KEYS = {
 }
 ALIASES = {
     "gpu": GPU_KEYS,
-    "dxvk_fps": {"DXVK_FRAME_RATE"},
+    "dxvk_fps": {"DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"},
+    "dxvk_gpl": {"DXVK_CONFIG_FILE"},
+    "vkd3d_log": {"VKD3D_LOG_FILE"},
+    "nvapi": {"PROTON_FORCE_NVAPI", "PROTON_ENABLE_NVAPI", "DXVK_NVAPI_VKREFLEX"},
     "gamescope": {"MANGOHUD"},
     "hdr": {
         "PROTON_USE_HDR",
@@ -65,13 +69,13 @@ class GraphicsPlan:
     wrappers: tuple[str, ...] = ()
 
 
-def observe(host: Mapping[str, str], *, detailed: bool = False) -> Host:
+def observe(host: Mapping[str, str], *, detailed: bool = False, versions: bool = False) -> Host:
     path = host.get("PATH", "")
     return Host(
         inventory(),
         probe(path, detailed=detailed),
         display(host),
-        components(path, versions=detailed),
+        components(path, versions=detailed or versions),
         Path("/dev/ntsync").is_char_device(),
     )
 
@@ -92,13 +96,28 @@ def report(host: Host, installation: Installation, backend: Backend) -> dict[str
         result["gamescope_gamemode"] = Capability(
             State.UNSUPPORTED, "UMU 1.4.4 clears GameMode preload inside Gamescope"
         )
-    result.update({name: component_status(host, name) for name in COMPONENTS})
+    result.update(integration_status(host))
     result["backend"] = (
         Capability(State.SUPPORTED, f"Installation advertises {backend.value}")
         if backend in installation.backends
         else Capability(State.UNSUPPORTED, f"Installation is incompatible with {backend.value}")
     )
     return result
+
+
+def integration_status(host: Host) -> dict[str, Capability]:
+    result = {name: component_status(host, name) for name in COMPONENTS}
+    scope = result["gamescope"]
+    if scope.state == State.SUPPORTED:
+        scope = gamescope.advanced_status(host.components.gamescope_version)
+    return (
+        result
+        | dict.fromkeys(
+            hud.MANGO_KEYS,
+            hud.mango_customization(result["mangohud"], host.components.mangohud_version),
+        )
+        | dict.fromkeys(gamescope.GAMESCOPE_KEYS, scope)
+    )
 
 
 def component_status(host: Host, name: str) -> Capability:
@@ -131,21 +150,32 @@ def check_conflicts(options: dict[str, str], occupied: set[str], backend: Backen
         if conflicting:
             raise ValueError(f"{key} conflicts with environment variable {min(conflicting)}")
     check_graphics_combination(options)
+    hud.check_overlays(options, occupied)
+    hud.check_limiters(options, occupied)
 
 
 def check_graphics_combination(options: dict[str, str]) -> None:
     if options.get("gamescope") == "on" and (
-        options.get("wayland") == "on" or options.get("mangohud") == "on" or "gpu" in options
+        options.get("wayland") == "on"
+        or options.get("mangohud") == "on"
+        or "gpu" in options
+        or options.get("hdr") == "experimental"
     ):
         raise ValueError(
             "Gamescope with native Wayland, typed GPU selection or MangoHud is unverified"
         )
-    if options.get("wined3d") == "on" and (
-        options.get("dxvk_hud") in {"fps", "full"}
-        or "dxvk_fps" in options
+    if options.get("wined3d") == "on" and incompatible_with_wined3d(options):
+        raise ValueError(
+            "WineD3D conflicts with the DXVK HUD, performance options or experimental HDR"
+        )
+
+
+def incompatible_with_wined3d(options: dict[str, str]) -> bool:
+    return (
+        options.get("dxvk_hud", "off") != "off"
+        or bool(options.keys() & {"dxvk_fps", "dxvk_gpl", "dxvk_log"})
         or options.get("hdr") == "experimental"
-    ):
-        raise ValueError("WineD3D conflicts with the DXVK HUD or experimental HDR")
+    )
 
 
 def option_status(
@@ -156,15 +186,23 @@ def option_status(
     key: str,
     value: str,
 ) -> Capability:
+    if key == "allow_dual_hud":
+        return Capability(State.SUPPORTED, "Both overlays explicitly authorized")
+    if key == "dxvk_gpl" and value == "on" and decisions[key].state == State.SUPPORTED:
+        return pipeline_library_status(host, options.get("gpu"))
     if key == "shader_cache":
         return mesa_cache_status(host, options.get("gpu"))
     if key == "hdr" and value == "experimental":
         return experimental_hdr(host, installation, options)
-    if value == "off" and key in {"wayland", "hdr"}:
+    return disabled_status(installation, key, decisions[key]) if value == "off" else decisions[key]
+
+
+def disabled_status(installation: Installation, key: str, otherwise: Capability) -> Capability:
+    if key in {"wayland", "hdr"}:
         return contracts(installation)[key]
-    if value == "off" and key in COMPONENTS:
+    if key in (*COMPONENTS, "dxvk_hud"):
         return Capability(State.SUPPORTED, "Integration explicitly disabled")
-    return decisions[key]
+    return otherwise
 
 
 def resolve(
@@ -195,6 +233,9 @@ def resolve(
         else:
             require(key, option_status(host, decisions, installation, options, key, value))
             values.update(environment_option(key, value))
+    values.update(hud.dxvk_hud(options, installation))
+    values.update(hud.mango_config(options))
+    values.update(translation.environment(options))
     if conflicting := values.keys() & occupied:
         raise ValueError(
             f"Graphics contribution conflicts with environment variable {min(conflicting)}"
@@ -213,10 +254,6 @@ def environment_option(key: str, value: str) -> dict[str, str]:
         return {PROTON_OPTIONS[key]: proton_value(key, value)}
     if key == "shader_cache":
         return {"MESA_SHADER_CACHE_DISABLE": "true" if value == "off" else "false"}
-    if key == "dxvk_fps":
-        return {"DXVK_CONFIG": f"dxgi.maxFrameRate={value};d3d9.maxFrameRate={value}"}
-    if key == "dxvk_hud":
-        return {"DXVK_HUD": "0" if value == "off" else value}
     if key == "vkd3d_cache":
         return {"VKD3D_SHADER_CACHE_PATH": "0"}
     if key == "mangohud":
@@ -225,9 +262,10 @@ def environment_option(key: str, value: str) -> dict[str, str]:
 
 
 def wrapper_arguments(available: Components, options: dict[str, str]) -> tuple[str, ...]:
-    gamescope = (available.gamescope, "--") if options.get("gamescope") == "on" else ()
+    switches = gamescope.arguments(options)
+    scope = (available.gamescope, *switches, "--") if options.get("gamescope") == "on" else ()
     gamemode = (available.gamemode,) if options.get("gamemode") == "on" else ()
-    return tuple(word for word in (*gamescope, *gamemode) if word is not None)
+    return tuple(word for word in (*scope, *gamemode) if word is not None)
 
 
 def experimental_hdr(host: Host, installation: Installation, options: dict[str, str]) -> Capability:
@@ -245,15 +283,30 @@ def experimental_hdr(host: Host, installation: Installation, options: dict[str, 
 
 
 def mesa_cache_status(host: Host, pci: str | None) -> Capability:
-    devices = host.vulkan.devices
-    if pci is not None:
-        gpu = next((item for item in host.gpus if item.pci == pci), None)
-        chosen = physical_device(gpu, host.gpus, host.vulkan) if gpu else None
-        devices = (chosen,) if chosen else ()
+    devices = selected_devices(host, pci)
     if devices and all(is_mesa_hardware(device) for device in devices):
         return Capability(State.SUPPORTED, "Mesa Vulkan shader-cache setting")
     return Capability(State.UNKNOWN, "No unambiguous Mesa Vulkan target for the shader cache")
 
 
+def selected_devices(host: Host, pci: str | None) -> tuple[PhysicalDevice, ...]:
+    devices = host.vulkan.devices
+    if pci is not None:
+        gpu = next((item for item in host.gpus if item.pci == pci), None)
+        chosen = physical_device(gpu, host.gpus, host.vulkan) if gpu else None
+        devices = (chosen,) if chosen else ()
+    return devices
+
+
 def is_mesa_hardware(device: PhysicalDevice) -> bool:
     return device.acceleration == "hardware" and device.driver_id in MESA_DRIVERS
+
+
+def pipeline_library_status(host: Host, pci: str | None) -> Capability:
+    devices = selected_devices(host, pci)
+    extension = "VK_EXT_graphics_pipeline_library"
+    if not devices or any(device.extensions is None for device in devices):
+        return Capability(State.UNKNOWN, "DXVK pipeline-library device extension is unverified")
+    if any(extension not in (device.extensions or ()) for device in devices):
+        return Capability(State.UNSUPPORTED, "Vulkan device lacks graphics pipeline library")
+    return Capability(State.SUPPORTED, "Vulkan graphics pipeline library was observed")

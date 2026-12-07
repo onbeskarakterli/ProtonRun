@@ -339,3 +339,32 @@ def test_ge_series_requires_a_verified_handler(ge_proton_11_17: Path) -> None:
     decisions = contracts(validate_installation(ge_proton_11_17))
     assert decisions["wayland"].state == State.SUPPORTED
     assert decisions["dxvk_hud"].state == State.SUPPORTED
+
+
+def test_pipeline_library_requires_device_extension(
+    graphics_host: Host, ge_proton_11_17: Path
+) -> None:
+    add_contracts(ge_proton_11_17)
+    installation = validate_installation(ge_proton_11_17)
+    settings = GraphicsSettings((("dxvk_gpl", "on"),))
+    for extensions, state in ((None, "unknown"), ((), "unsupported")):
+        device = replace(graphics_host.vulkan.devices[0], extensions=extensions)
+        host = replace(graphics_host, vulkan=replace(graphics_host.vulkan, devices=(device,)))
+        with pytest.raises(ValueError, match=state):
+            resolve(host, installation, Backend.DIRECT, settings, set())
+    supported = replace(
+        graphics_host.vulkan.devices[0], extensions=("VK_EXT_graphics_pipeline_library",)
+    )
+    host = replace(graphics_host, vulkan=replace(graphics_host.vulkan, devices=(supported,)))
+    result = resolve(host, installation, Backend.DIRECT, settings, set())
+    assert result.environment.entries == (
+        ("DXVK_CONFIG", "dxvk.enableGraphicsPipelineLibrary=True"),
+    )
+
+
+def test_advanced_gamescope_requires_reviewed_wrapper(
+    graphics_host: Host, proton_tree: Path
+) -> None:
+    settings = GraphicsSettings((("gamescope", "on"), ("gamescope_window", "fullscreen")))
+    with pytest.raises(ValueError, match="recognized Gamescope"):
+        resolve(graphics_host, validate_installation(proton_tree), Backend.UMU, settings, set())

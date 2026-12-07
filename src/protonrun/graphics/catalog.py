@@ -1,0 +1,107 @@
+"""Provider metadata for graphics controls in the CLI and future GUI."""
+
+from dataclasses import asdict
+
+from protonrun.core.graphics_options import OPTIONS
+from protonrun.graphics.gamescope import GAMESCOPE_KEYS
+from protonrun.graphics.hud import DXVK_STYLE, MANGO_KEYS
+
+DXVK_SOURCE = "https://github.com/doitsujin/dxvk/blob/ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6"
+MANGO_SOURCE = "https://github.com/flightlessmango/MangoHud/blob/v0.8.4/data/MangoHud.conf"
+SCOPE_SOURCE = "https://github.com/ValveSoftware/gamescope/blob/3.16.15/src/main.cpp"
+PROTON_SOURCE = "https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/proton"
+VKD3D_SOURCE = "https://github.com/HansKristian-Work/vkd3d-proton/blob/v3.2/README.md"
+GUIDE = "https://github.com/onbeskarakterli/ProtonRun/blob/dev/docs/development-graphics.md"
+
+# Rules describe provider prerequisites. The resolver applies them before launch.
+REFERENCES = {
+    "dxvk_hud": (
+        DXVK_SOURCE + "/src/dxvk/hud/dxvk_hud.cpp",
+        "Reviewed bundled DXVK",
+        "MangoHud requires explicit dual-overlay consent; conflicts with WineD3D",
+    ),
+    "dxvk_hud_items": (
+        DXVK_SOURCE + "/src/dxvk/hud/dxvk_hud.cpp",
+        "DXVK custom preset",
+        "Latency is verified for GE-Proton11-17 only",
+    ),
+    "dxvk_fps": (
+        DXVK_SOURCE + "/dxvk.conf",
+        "Reviewed bundled DXVK",
+        "Other FPS limiters and external DXVK configuration",
+    ),
+    "dxvk_gpl": (
+        DXVK_SOURCE + "/dxvk.conf",
+        "Reviewed DXVK; enabling needs the device extension",
+        "External DXVK configuration and WineD3D",
+    ),
+    "dxvk_log": (
+        DXVK_SOURCE + "/README.md",
+        "Reviewed bundled DXVK",
+        "External DXVK log level or path and WineD3D",
+    ),
+    "vkd3d_log": (
+        VKD3D_SOURCE,
+        "Reviewed bundled VKD3D-Proton",
+        "External VKD3D debug level or log file",
+    ),
+    "vkd3d_cache": (VKD3D_SOURCE, "Reviewed bundled VKD3D-Proton", "External cache path"),
+    "nvapi": (
+        PROTON_SOURCE,
+        "Expected NVAPI disable handler",
+        "Explicit NVAPI enable, force or Reflex",
+    ),
+    "allow_dual_hud": (
+        GUIDE,
+        "Both typed overlays explicitly enabled",
+        "External overlay settings",
+    ),
+    "gamescope": (
+        SCOPE_SOURCE,
+        "Nested display and hardware Vulkan",
+        "See Gamescope combination matrix",
+    ),
+    "mangohud": (
+        MANGO_SOURCE,
+        "Observed host executable and layer",
+        "Gamescope or undeclared dual overlay",
+    ),
+    **{
+        key: (DXVK_SOURCE + "/src/dxvk/hud/dxvk_hud.cpp", "Enabled DXVK HUD", "External DXVK_HUD")
+        for key in DXVK_STYLE
+    },
+    **{
+        key: (
+            MANGO_SOURCE,
+            "MangoHud on, observed host layer and reviewed 0.8 version",
+            "External MangoHud configuration; custom preset and indicator list must be paired",
+        )
+        for key in MANGO_KEYS
+    },
+    **{
+        key: (
+            SCOPE_SOURCE,
+            "Gamescope on with observed 3.16 version",
+            "Integer scaling conflicts with FSR/NIS; only one FPS limiter",
+        )
+        for key in GAMESCOPE_KEYS
+    },
+}
+DEFAULT_REFERENCE = (
+    GUIDE,
+    "See launch-plan capability for the selected backend",
+    "See graphics guide",
+)
+
+
+def catalog() -> dict[str, dict[str, object]]:
+    entries = {}
+    for key, option in OPTIONS.items():
+        source, requires, conflicts = REFERENCES.get(key, DEFAULT_REFERENCE)
+        entries[key] = asdict(option) | {
+            "reset": "auto",
+            "source": source,
+            "requires": requires,
+            "conflicts": conflicts,
+        }
+    return entries
