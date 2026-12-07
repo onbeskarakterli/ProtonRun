@@ -82,18 +82,58 @@ the upstream Right Shift + F9 FPS-metrics reset. No shortcuts are handled by
 ProtonRun itself.
 [MangoHud 0.8.4 defaults and parser](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay_params.cpp)
 
-Telemetry requires suitable hardware, drivers and permissions. Follow mode
-requires a typed PCI rendering choice because upstream automatic rendering
-selection may differ from host enumeration. Follow and Specific pass
-`pci_dev` only after a unique PCI match with a recognized driver and visible DRM render node. They do
-not emit `gpu_list` or modify rendering selection. The unfiltered vendor
-inventory is determined by MangoHud, so some devices may still be invisible
-inside a container. [MangoHud PCI and driver discovery](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.cpp) ·
-[MangoHud PCI selection and all-device fallback](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h) ·
+### Monitoring GPU selection
+
+`hardware` lists each GPU's model, unique display label, PCI identity, device
+classification where known, and per-backend monitoring availability with a
+reason. Model names come from unambiguous Vulkan evidence or an installed PCI
+database when available. Equal model names receive a PCI suffix. Use
+`--monitor-gpu "MODEL OR LABEL"` to choose a monitor by name. Profiles and
+future selectors store the PCI identity in `mangohud_gpu`. An ambiguous
+label must be resolved explicitly.
+
+Direct Proton with MangoHud 0.8.4 translates Follow or Specific into a
+launch-local `gpu_list` index. It reads the same DRM class as MangoHud, sorts
+numeric render-node names lexicographically, skips unbound and unsupported
+drivers as upstream does, and counts supported non-PCI entries in the sequence.
+It checks for a unique PCI match and recomputes the index before launch if
+prefix preparation changed the sequence. A removed or ambiguous target stops
+the launch. Hot-plug or driver rebinding after the final check can still
+change the runtime inventory. The resolver does not copy Vulkan or PCI
+enumeration order and never writes an index to a profile.
+[MangoHud 0.8.4 enumeration](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.cpp) ·
+[Supported drivers and filter precedence](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h)
+
+Automatic leaves the existing MangoHud configuration in charge when there
+are no other typed options. All emits process-scoped configuration with
+neither GPU filter, which MangoHud interprets as all available GPUs. Both
+modes are available with UMU. Follow requires an explicitly selected
+rendering PCI device. Specific and Follow do not change rendering selection.
+The optional GPU name indicator describes the application GPU, so use the
+telemetry itself or runtime debug output to check the monitored PCI device.
 [MangoHud GPU name indicator](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
 
-Simultaneous
-typed DXVK and MangoHud overlays require `allow_dual_hud=on`. ProtonRun
+### UMU runtime mapping remains open
+
+A native Pressure Vessel code path reviewed in the upstream source mirror
+binds host `/sys` and `/dev`. That is a promising basis for verifying an
+installed runtime. It does not establish that the maintainer's UMU launch
+uses that path, the same namespace, and the same MangoHud layer build.
+ProtonRun does not transplant a host index into UMU or switch backends
+automatically. [Pressure Vessel API-filesystem mounts](https://github.com/javelina-pkwy/steam-runtime-tools/blob/cf469257cab93f72151952bb67f47339f0611c15/pressure-vessel/bwrap.c)
+
+We reviewed UMU's native passthrough and launch-client re-entry as possible
+ways to observe the inventory. Passthrough replaces the Proton tool, and
+UMU startup can update runtime data and prepare a prefix. It is unsuitable
+for a read-only launch plan and does not attest the eventual game container.
+Launch-client re-entry requires an existing container bus name and is used
+for `runinprefix`, so it does not provide a pre-launch hook for a fresh game.
+The outstanding task is to verify the inventory in the same UMU launch
+context before the MangoHud layer initializes. An unfiltered run with debug
+logging can provide hardware evidence, but an observed index from one run
+is not sufficient to authorize future mappings. [UMU 1.4.4 launch and passthrough paths](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py)
+
+Simultaneous typed DXVK and MangoHud overlays require `allow_dual_hud=on`. ProtonRun
 rejects multiple positive typed FPS limiters and detectable external
 environment conflicts. A game or implicit driver config file can still
 enforce its own cap. [MangoHud 0.8.4 sample config](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/data/MangoHud.conf) ·
@@ -198,26 +238,47 @@ Phase 4B overlay telemetry, frame limiting and scaling still need validation
 on the target system. [Maintainer’s existing Arch results](development-graphics.md#arch-linux-validation)
 
 
-To verify monitoring independently of rendering, substitute the PCI addresses
-reported by `hardware`. This example renders on the discrete GPU and requests
-MangoHud telemetry from the integrated GPU in a separate disposable prefix.
+### Verify model-name selection on Arch Linux
+
+Run the inventory and use the exact GPU label it prints. If two model names
+match, use the displayed label with the PCI suffix. The Direct Proton launch
+below keeps its existing rendering policy while selecting MangoHud telemetry
+by name. Use the same game and options first with `--plan`, then without it.
+
+```bash
+PYTHONPATH="$PWD/src" python -m protonrun.cli hardware
+read -r -p 'Absolute GE-Proton11-17 directory: ' proton
+read -r -p 'Absolute Windows executable path: ' exe
+read -r -p 'Absolute Steam client directory: ' steam
+read -r -p 'GPU label from hardware report: ' model
+scratch="$(mktemp -d)"
+
+args=(--backend direct --steam-client "$steam" --managed-prefix
+      --compat-root "$scratch/telemetry" --proton "$proton"
+      --graphics dxvk_hud=off --graphics mangohud=on
+      --graphics mangohud_preset=performance --monitor-gpu "$model")
+
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${args[@]}" --plan "$exe"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${args[@]}" "$exe"
+```
+
+For an independent rendering check, add `--graphics gpu=0000:03:00.0`
+before the executable and use the integrated GPU's label for monitoring.
+Check that the requested adapter's utilization and VRAM are shown. The
+GPU name indicator is the application's GPU name, so it is not sufficient
+evidence of monitoring identity by itself.
+
+For UMU runtime evidence, run unfiltered monitoring in a separate disposable
+prefix. If the installed MangoHud build emits debug logging, inspect the
+private raw log for `GPU Found:` lines with render nodes and PCI addresses.
+Raw logs can contain sensitive information.
 
 ```bash
 PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
-  --managed-prefix --compat-root "$scratch/telemetry" --proton "$proton" --plan \
-  --graphics gpu=0000:03:00.0 --graphics dxvk_hud=off --graphics mangohud=on \
-  --graphics mangohud_preset=performance --graphics mangohud_gpu_mode=specific \
-  --graphics mangohud_gpu=0000:18:00.0 --graphics mangohud_gpu_name=on "$exe"
-
-PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
-  --managed-prefix --compat-root "$scratch/telemetry" --proton "$proton" \
-  --graphics gpu=0000:03:00.0 --graphics dxvk_hud=off --graphics mangohud=on \
-  --graphics mangohud_preset=performance --graphics mangohud_gpu_mode=specific \
-  --graphics mangohud_gpu=0000:18:00.0 --graphics mangohud_gpu_name=on "$exe"
+  --managed-prefix --compat-root "$scratch/umu-telemetry" --proton "$proton" \
+  --graphics dxvk_hud=off --graphics mangohud=on --graphics mangohud_gpu_mode=all \
+  --env MANGOHUD_LOG_LEVEL=debug --raw-log "$exe"
 ```
 
-In that session, verify the default Right Shift + F12, F10, and F11 actions.
-To verify independent reset and collision handling, repeat the plan with
-`--graphics mangohud_toggle=Shift_R+F10` and expect a conflict. With
-`--graphics mangohud_toggle_preset=Alt_R+F10` added, the plan should accept the
-two different shortcuts. Reset either with its own `=auto` option.
+[MangoHud debug level](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay.cpp) ·
+[Private raw-log location](development-launch.md)

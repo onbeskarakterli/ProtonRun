@@ -1,6 +1,9 @@
 """MangoHud keyboard and PCI telemetry settings verified against its Linux source."""
 
-from protonrun.graphics.hardware import Gpu
+from dataclasses import dataclass
+
+from protonrun.core.graphics import Capability, State
+from protonrun.core.settings import Backend
 
 SHORTCUT_FIELDS = {
     "mangohud_toggle": ("toggle_hud", "Shift_R+F12"),
@@ -10,7 +13,7 @@ SHORTCUT_FIELDS = {
 # Other upstream defaults outside the allowed key choices cannot collide.
 RESERVED_SHORTCUTS = {"Shift_R+F9": "reset_fps_metrics"}
 MONITORING_KEYS = {"mangohud_gpu_mode", "mangohud_gpu", "mangohud_gpu_name"}
-MONITORING_DRIVERS = {"amdgpu", "nvidia", "i915", "xe", "panfrost", "panthor", "msm_dpu", "msm_drm"}
+INDEXED_MODES = {"follow", "specific"}
 
 
 def shortcuts(options: dict[str, str]) -> tuple[str, ...]:
@@ -28,21 +31,71 @@ def shortcuts(options: dict[str, str]) -> tuple[str, ...]:
     return tuple(overrides)
 
 
-def monitoring(options: dict[str, str], gpus: tuple[Gpu, ...]) -> tuple[str, ...]:
+@dataclass(frozen=True)
+class MonitoringSelection:
+    pci: str
+    index: int
+    slots: tuple[str | None, ...]
+
+
+def monitoring_status(
+    pci: str,
+    backend: Backend,
+    version: str | None,
+    slots: tuple[str | None, ...] | None,
+) -> tuple[Capability, int | None]:
+    if backend != Backend.DIRECT:
+        return Capability(State.UNKNOWN, "UMU container DRM order has not been verified"), None
+    if version != "0.8.4":
+        return Capability(
+            State.UNKNOWN, "MangoHud index mapping requires verified version 0.8.4"
+        ), None
+    if slots is None:
+        return Capability(
+            State.UNKNOWN, "MangoHud DRM inventory could not be read completely"
+        ), None
+    indices = [index for index, identity in enumerate(slots) if identity == pci]
+    if not indices:
+        return Capability(
+            State.UNAVAILABLE, f"PCI GPU {pci} is absent from the MangoHud DRM inventory"
+        ), None
+    if len(indices) != 1:
+        return Capability(State.UNKNOWN, f"PCI GPU {pci} has ambiguous MangoHud render slots"), None
+    return Capability(
+        State.SUPPORTED, "Unique PCI match in Direct Proton's host DRM inventory"
+    ), indices[0]
+
+
+def monitoring_selection(
+    options: dict[str, str],
+    backend: Backend,
+    version: str | None,
+    slots: tuple[str | None, ...] | None,
+) -> MonitoringSelection | None:
     mode = options.get("mangohud_gpu_mode")
-    if mode not in {"follow", "specific"}:
-        # Without a PCI selector or gpu_list upstream returns all available GPUs.
-        return ()
+    if mode not in INDEXED_MODES:
+        return None
     key = "gpu" if mode == "follow" else "mangohud_gpu"
     pci = options.get(key)
     if pci is None:
         raise ValueError(f"MangoHud {mode} monitoring requires an explicit {key} PCI address")
-    matches = tuple(gpu for gpu in gpus if gpu.pci == pci)
-    if len(matches) != 1:
-        raise ValueError(f"MangoHud monitoring GPU {pci} is missing or ambiguous")
-    gpu = matches[0]
-    if gpu.kernel_driver not in MONITORING_DRIVERS:
-        raise ValueError(f"MangoHud monitoring driver for {pci} is unavailable or unverified")
-    if not any(node.rsplit("/", 1)[-1].startswith("renderD") for node in gpu.nodes):
-        raise ValueError(f"MangoHud monitoring GPU {pci} has no visible DRM render node")
-    return (f"pci_dev={pci}",)
+    status, index = monitoring_status(pci, backend, version, slots)
+    if index is None:
+        raise ValueError(f"MangoHud monitoring: {status.reason} ({status.state.value})")
+    assert slots is not None
+    return MonitoringSelection(pci, index, slots)
+
+
+def refresh_config(
+    config: str, selected: MonitoringSelection, slots: tuple[str | None, ...] | None
+) -> str:
+    if slots == selected.slots:
+        return config
+    status, index = monitoring_status(selected.pci, Backend.DIRECT, "0.8.4", slots)
+    if index is None:
+        raise ValueError(f"MangoHud monitoring changed during launch preparation: {status.reason}")
+    previous = f"gpu_list={selected.index}"
+    fields = config.split(",")
+    if fields.count(previous) != 1:
+        raise ValueError("MangoHud configuration lost its reviewed GPU selector")
+    return ",".join(f"gpu_list={index}" if field == previous else field for field in fields)

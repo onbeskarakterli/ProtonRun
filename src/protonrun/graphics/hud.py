@@ -6,7 +6,6 @@ from protonrun.core.graphics import Capability, State
 from protonrun.core.graphics_options import MANGO_INDICATORS
 from protonrun.core.installations import Installation
 from protonrun.graphics import mango
-from protonrun.graphics.hardware import Gpu
 
 DXVK_PRESETS = {
     "off": "0",
@@ -60,14 +59,12 @@ def dxvk_items(options: dict[str, str], installation: Installation) -> str:
     return items if items is not None else DXVK_PRESETS[preset]
 
 
-def mango_config(options: dict[str, str], gpus: tuple[Gpu, ...]) -> dict[str, str]:
+def mango_config(options: dict[str, str], index: int | None) -> dict[str, str]:
     if not MANGO_KEYS.intersection(options):
         return {}
     preset = options.get("mangohud_preset", "basic")
     items = options.get("mangohud_items")
-    if preset == "custom" and items is None:
-        raise ValueError("MangoHud custom preset requires mangohud_items")
-    selected = tuple(items.split(",")) if items is not None else MANGO_PRESETS[preset]
+    selected = mango_items(preset, items)
     channels = [f"{item}=0" for item in MANGO_INDICATORS if item not in selected]
     channels.extend(f"{item}=1" for item in selected)
     fields = [
@@ -75,14 +72,17 @@ def mango_config(options: dict[str, str], gpus: tuple[Gpu, ...]) -> dict[str, st
         for key, flag in MANGO_FIELDS.items()
         if key in options
     ]
-    values = (
-        "legacy_layout=0",
-        *channels,
-        *fields,
-        *mango.shortcuts(options),
-        *mango.monitoring(options, gpus),
-    )
+    selector = (f"gpu_list={index}",) if index is not None else ()
+    values = ("legacy_layout=0", *channels, *fields, *mango.shortcuts(options), *selector)
     return {"MANGOHUD_CONFIG": ",".join(values)}
+
+
+def mango_items(preset: str, items: str | None) -> tuple[str, ...]:
+    if items is not None:
+        return tuple(items.split(","))
+    if preset == "custom":
+        raise ValueError("MangoHud custom preset requires mangohud_items")
+    return MANGO_PRESETS[preset]
 
 
 def mango_value(value: str) -> str:

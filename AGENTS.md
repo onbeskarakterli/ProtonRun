@@ -8,6 +8,8 @@ Every development agent must read the [product specification](docs/product-speci
 
 Keep the application lightweight, native, modular, and independent of desktop environments and distributions. Avoid unnecessary dependencies and abstractions. Reuse upstream functionality and avoid hardcoded user-specific paths.
 
+Investigate and implement viable upstream-supported solutions before falling back to an unavailable capability. Prefer automatic resolution and safe recovery where the evidence supports them. If a technical blocker remains, document the alternatives examined and the concrete evidence, and keep the unresolved functionality open. Preserve correctness, modularity, and system integrity.
+
 ## Strict modularity requirements
 
 Modularity is mandatory.

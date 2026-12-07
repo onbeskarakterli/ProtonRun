@@ -7,7 +7,7 @@ from pathlib import Path
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
-from protonrun.graphics import gamescope, hud, translation
+from protonrun.graphics import gamescope, hud, mango, mango_inventory, translation
 from protonrun.graphics.activation import active_options
 from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
@@ -62,12 +62,14 @@ class Host:
     display: Display
     components: Components
     ntsync_node: bool = False
+    monitoring_slots: tuple[str | None, ...] | None = None
 
 
 @dataclass(frozen=True)
 class GraphicsPlan:
     environment: Environment = Environment()
     wrappers: tuple[str, ...] = ()
+    monitoring: mango.MonitoringSelection | None = None
 
 
 def observe(
@@ -86,6 +88,9 @@ def observe(
             path, versions=detailed if versions is None else versions, enabled_tools=enabled_tools
         ),
         Path("/dev/ntsync").is_char_device(),
+        mango_inventory.inventory()
+        if enabled_tools is None or "mangohud" in enabled_tools
+        else None,
     )
 
 
@@ -243,14 +248,21 @@ def resolve(
             require(key, option_status(host, decisions, installation, options, key, value))
             values.update(environment_option(key, value))
     values.update(hud.dxvk_hud(options, installation))
-    values.update(hud.mango_config(options, host.gpus))
+    monitoring = mango.monitoring_selection(
+        options, backend, host.components.mangohud_version, host.monitoring_slots
+    )
+    values.update(hud.mango_config(options, monitoring.index if monitoring else None))
     values.update(translation.environment(options))
     if conflicting := values.keys() & occupied:
         raise ValueError(
             f"Graphics contribution conflicts with environment variable {min(conflicting)}"
         )
     wrappers = wrapper_arguments(host.components, options)
-    return GraphicsPlan(Environment(tuple(values.items())), wrappers)
+    return GraphicsPlan(
+        Environment(tuple(values.items())),
+        wrappers,
+        monitoring,
+    )
 
 
 def require(key: str, capability: Capability) -> None:

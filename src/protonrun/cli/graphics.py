@@ -6,14 +6,22 @@ from collections.abc import Mapping
 from dataclasses import asdict, replace
 
 from protonrun.core.commands import Command
-from protonrun.core.graphics import GraphicsSettings
+from protonrun.core.graphics import GraphicsSettings, State
 from protonrun.core.graphics_options import OPTIONS
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
-from protonrun.core.settings import LaunchSettings
+from protonrun.core.settings import Backend, LaunchSettings
+from protonrun.graphics import gpu_choices, mango, mango_inventory
 from protonrun.graphics.activation import active_options, inactive_keys
 from protonrun.graphics.catalog import catalog
-from protonrun.graphics.resolver import GraphicsPlan, Host, observe, report, resolve
+from protonrun.graphics.resolver import (
+    GraphicsPlan,
+    Host,
+    component_status,
+    observe,
+    report,
+    resolve,
+)
 from protonrun.graphics.selection import physical_device, selection
 
 
@@ -29,7 +37,7 @@ def overrides(entries: list[str]) -> GraphicsSettings:
 
 def hardware_report(host: Host) -> dict[str, object]:
     devices = []
-    for gpu in host.gpus:
+    for gpu, choice in zip(host.gpus, gpu_choices.choices(host.gpus, host.vulkan), strict=True):
         physical = physical_device(gpu, host.gpus, host.vulkan)
         capability, _ = selection(gpu.pci, host.gpus, host.vulkan)
         devices.append(
@@ -40,6 +48,10 @@ def hardware_report(host: Host) -> dict[str, object]:
                 else "unknown",
                 "device_type": physical.kind if physical else None,
                 "selection": asdict(capability),
+                "model": choice.model,
+                "label": choice.label,
+                "classification": choice.classification,
+                "monitoring": monitoring_report(host, gpu.pci),
             }
         )
     return {
@@ -58,6 +70,38 @@ def hardware_report(host: Host) -> dict[str, object]:
     }
 
 
+def monitoring_report(host: Host, pci: str) -> dict[str, object]:
+    tool = component_status(host, "mangohud")
+    return {
+        backend.value: asdict(
+            mango.monitoring_status(
+                pci, backend, host.components.mangohud_version, host.monitoring_slots
+            )[0]
+            if tool.state == State.SUPPORTED
+            else tool
+        )
+        for backend in Backend
+    }
+
+
+def select_monitor(settings: LaunchSettings, host: Host | None, label: str) -> LaunchSettings:
+    if dict(settings.graphics.entries).get("mangohud") != "on":
+        raise ValueError("--monitor-gpu requires MangoHud to be enabled")
+    assert host is not None
+    pci = gpu_choices.identity(label, gpu_choices.choices(host.gpus, host.vulkan))
+    specific = GraphicsSettings((("mangohud_gpu_mode", "specific"), ("mangohud_gpu", pci)))
+    return replace(settings, graphics=settings.graphics.override(specific))
+
+
+def refresh_monitoring(command: Command, graphics: GraphicsPlan) -> Command:
+    if graphics.monitoring is None:
+        return command
+    config = mango.refresh_config(
+        command.environment["MANGOHUD_CONFIG"], graphics.monitoring, mango_inventory.inventory()
+    )
+    return replace(command, environment=command.environment | {"MANGOHUD_CONFIG": config})
+
+
 def show_hardware(environment: Mapping[str, str]) -> None:
     print(json.dumps(hardware_report(observe(environment, detailed=True)), indent=2))
 
@@ -66,7 +110,9 @@ def show_catalog() -> None:
     print(json.dumps(catalog(), indent=2))
 
 
-def observe_for_launch(settings: LaunchSettings, *, report_host: bool) -> Host | None:
+def observe_for_launch(
+    settings: LaunchSettings, *, report_host: bool, named_monitor: bool = False
+) -> Host | None:
     if report_host:
         return observe(os.environ, detailed=True)
     preferences = active_options(settings.graphics)
@@ -81,6 +127,7 @@ def observe_for_launch(settings: LaunchSettings, *, report_host: bool) -> Host |
         component
         for component in tools
         if any(key.startswith(component + "_") for key in preferences)
+        or (component == "mangohud" and named_monitor)
     )
     return observe(
         os.environ,

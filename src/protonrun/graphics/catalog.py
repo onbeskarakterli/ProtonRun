@@ -109,7 +109,7 @@ def provider_notes(key: str) -> dict[str, object]:
         }
     if key in MONITORING_KEYS:
         return {
-            "requires": "MangoHud on with a reviewed version; specific or follow requires an observed PCI GPU",
+            "requires": "MangoHud on; Specific and Follow require Direct Proton, MangoHud 0.8.4 and a unique DRM match",
             "conflicts": "External MangoHud configuration",
         }
     return {}

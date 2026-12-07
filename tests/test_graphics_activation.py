@@ -50,6 +50,7 @@ def host() -> Host:
         vulkan,
         Display("wayland", ready, unknown, unknown),
         Components("/tools/mangohud", None, "/tools/gamescope", "0.8.4", None, "3.16.15"),
+        monitoring_slots=(DISCRETE, INTEGRATED),
     )
 
 
@@ -68,7 +69,7 @@ def values(host: Host, root: Path, **options: str) -> dict[str, str]:
     result = resolve(
         host,
         validate_installation(root),
-        Backend.UMU,
+        Backend.DIRECT,
         GraphicsSettings(tuple(options.items())),
         set(),
     )
@@ -151,28 +152,29 @@ def test_monitoring_does_not_change_rendering_gpu(
     )
     assert result["DRI_PRIME"] == "pci-0000_03_00_0!"
     config = result["MANGOHUD_CONFIG"]
-    assert "gpu_name=1" in config and "gpu_list" not in config
+    assert "gpu_name=1" in config and "pci_dev" not in config
     if pci is None:
-        assert "pci_dev" not in config
+        assert "gpu_list" not in config
     else:
-        assert f"pci_dev={pci}" in config
+        assert host.monitoring_slots is not None
+        assert f"gpu_list={host.monitoring_slots.index(pci)}" in config
 
 
 def test_monitoring_without_a_rendering_override(host: Host, graphics_proton: Path) -> None:
     result = values(
         host, graphics_proton, mangohud="on", mangohud_gpu_mode="specific", mangohud_gpu=INTEGRATED
     )
-    assert f"pci_dev={INTEGRATED}" in result["MANGOHUD_CONFIG"]
+    assert "gpu_list=1" in result["MANGOHUD_CONFIG"]
     assert "DRI_PRIME" not in result
     with pytest.raises(ValueError, match="requires an explicit gpu PCI address"):
         values(host, graphics_proton, mangohud="on", mangohud_gpu_mode="follow")
 
 
 def test_monitoring_rejects_missing_or_ambiguous_pci(host: Host, graphics_proton: Path) -> None:
-    for inventory in ((), (*host.gpus, host.gpus[1])):
-        with pytest.raises(ValueError, match="missing or ambiguous"):
+    for slots, reason in (((), "absent"), ((INTEGRATED, INTEGRATED), "ambiguous")):
+        with pytest.raises(ValueError, match=reason):
             values(
-                replace(host, gpus=inventory),
+                replace(host, monitoring_slots=slots),
                 graphics_proton,
                 mangohud="on",
                 mangohud_gpu_mode="specific",
@@ -311,9 +313,9 @@ def test_source_plan_reports_inactive_options_without_preparing_prefix(
     assert not Path(result["compatibility_root"]).exists()
 
 
-def test_monitoring_requires_a_visible_render_node(host: Host, graphics_proton: Path) -> None:
-    unavailable = replace(host, gpus=(replace(host.gpus[1], nodes=()),))
-    with pytest.raises(ValueError, match="no visible DRM render node"):
+def test_monitoring_requires_a_complete_drm_inventory(host: Host, graphics_proton: Path) -> None:
+    unavailable = replace(host, monitoring_slots=None)
+    with pytest.raises(ValueError, match="could not be read completely"):
         values(
             unavailable,
             graphics_proton,

@@ -23,6 +23,7 @@ from protonrun.core.settings import (
     LaunchSettings,
     ProtonSelection,
 )
+from protonrun.graphics.resolver import GraphicsPlan
 from protonrun.launch import diagnostics, direct, umu
 from protonrun.launch.process import execute
 from protonrun.launch.protocol import Result
@@ -44,6 +45,9 @@ def add_launch_parser(parser: ArgumentParser) -> None:
     parser.add_argument("--steam-client", type=Path)
     parser.add_argument("--cwd", type=Path)
     parser.add_argument("--env", action="append", metavar="NAME=VALUE")
+    parser.add_argument(
+        "--monitor-gpu", help="MangoHud GPU model or label from the hardware report"
+    )
     parser.add_argument("--graphics", action="append", default=[], metavar="OPTION=VALUE")
     parser.add_argument(
         "--raw-log", action="store_true", help="Capture output that may contain secrets"
@@ -237,9 +241,10 @@ def run_selected(
 ) -> int:
     if args.raw_log and not settings.capture_logs:
         raise ValueError("Raw capture requires launch logging to be enabled")
-    command = prepare_command(args, locations, request, settings, use, observed)
-    if command is None:
+    prepared = prepare_command(args, locations, request, settings, use, observed)
+    if prepared is None:
         return 0
+    command, contribution = prepared
     installation = use.installation
     if args.raw_log:
         print(
@@ -255,6 +260,11 @@ def run_selected(
             raise ValueError("Selected Proton installation changed during launch preparation")
         if inspect(use.requested) != lease.prepared:
             raise ValueError("Prefix changed during launch preparation")
+        try:
+            command = graphics.refresh_monitoring(command, contribution)
+        except ValueError:
+            lease.finished()
+            raise
         result = execute(command, lease.descriptors, cancel, raw=args.raw_log)
         lease.finished()
     record_outcome(locations, request, settings, use, observed, command.directory, result)
@@ -268,9 +278,17 @@ def prepare_command(
     settings: LaunchSettings,
     use: PrefixUse,
     observed: Inspection,
-) -> Command | None:
+) -> tuple[Command, GraphicsPlan] | None:
     installation = use.installation
-    host = graphics.observe_for_launch(settings, report_host=args.plan)
+    host = graphics.observe_for_launch(
+        settings, report_host=args.plan, named_monitor=args.monitor_gpu is not None
+    )
+    if args.monitor_gpu is not None:
+        if {"mangohud_gpu_mode", "mangohud_gpu"} & {
+            item.partition("=")[0] for item in args.graphics
+        }:
+            raise ValueError("--monitor-gpu conflicts with a launch-level MangoHud GPU override")
+        settings = graphics.select_monitor(settings, host, args.monitor_gpu)
     contribution = graphics.plan(os.environ, installation, settings, host)
     command = graphics.wrap(
         backend_plan(args, locations, request, settings, use, observed, contribution.environment),
@@ -282,7 +300,7 @@ def prepare_command(
         assert host is not None
         graphics.show_plan(host, installation, settings, command, contribution, observed.paths)
         return None
-    return command
+    return command, contribution
 
 
 def backend_plan(

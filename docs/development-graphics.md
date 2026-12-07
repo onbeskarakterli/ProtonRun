@@ -188,3 +188,25 @@ observations are still undetermined. Gamescope was absent on the test system,
 so its real-game behavior remains unverified. Physical rendering GPU
 selection, native Wayland protocol usage, and end-to-end HDR remain
 independently unverified.
+
+
+### MangoHud GPU filtering observations
+
+The maintainer observed that MangoHud 0.8.4 lost GPU utilization, temperature,
+and VRAM when using `pci_dev=0000:03:00.0` for the RX 7900 XT. Unfiltered
+monitoring displayed both that GPU and the 7800X3D integrated GPU
+(`0000:18:00.0`). With `gpu_list=0`, temperature, utilization, VRAM, FPS,
+and frametime were visible. These observations do not identify which PCI
+device occupied slot zero in that run.
+
+The reviewed MangoHud source returns an empty selection when its enumerated
+PCI strings do not match `pci_dev` exactly. Its GPU telemetry rows iterate
+over that selection. The index branch instead selects an entry in the
+filtered render-node sequence, so the two paths can behave differently.
+An empty PCI match explains how the symptoms can occur. The exact cause on
+the maintainer's machine has not been established. [PCI and index filters](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h) ·
+[GPU telemetry rows](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
+
+The revised Direct Proton mapping is covered by synthetic tests. Real
+hardware verification of that mapping and the UMU runtime inventory is
+outstanding. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
