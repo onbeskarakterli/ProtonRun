@@ -40,7 +40,14 @@ def hardware_report(host: Host) -> dict[str, object]:
         )
     return {
         "gpus": devices,
-        "vulkan": asdict(host.vulkan),
+        "vulkan": asdict(host.vulkan)
+        | {
+            "hardware": asdict(host.vulkan.hardware),
+            "devices": [
+                asdict(device) | {"acceleration": device.acceleration}
+                for device in host.vulkan.devices
+            ],
+        },
         "display": asdict(host.display),
         "components": asdict(host.components),
         "ntsync_device_node": host.ntsync_node,

@@ -6,6 +6,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from shutil import which
 
+MANGOHUD_LAYERS = frozenset(
+    {
+        "VK_LAYER_MANGOHUD_overlay",
+        "VK_LAYER_MANGOHUD_overlay_x86",
+        "VK_LAYER_MANGOHUD_overlay_x86_64",
+        "VK_LAYER_MANGOHUD_overlay_aarch64",
+        "VK_LAYER_MANGOHUD_overlay_arm",
+    }
+)
+
 
 @dataclass(frozen=True)
 class Components:
@@ -37,8 +47,10 @@ def version(executable: str | None) -> str | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    match = re.search(r"\b\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?\b", process.stdout + process.stderr)
-    return match[0] if match else None
+    match = re.search(
+        r"\b[vV]?(\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?)\b", process.stdout + "\n" + process.stderr
+    )
+    return match[1] if match else None
 
 
 def components(path: str, *, versions: bool = False) -> Components:

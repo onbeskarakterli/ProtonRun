@@ -13,8 +13,9 @@ from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.prefixes import PrefixPaths
 from protonrun.core.settings import Backend, LaunchSettings
 from protonrun.graphics.components import Components
+from protonrun.graphics.contracts import contracts
 from protonrun.graphics.display import Display, display
-from protonrun.graphics.resolver import Host, resolve
+from protonrun.graphics.resolver import Host, report, resolve
 from protonrun.graphics.vulkan import parse_summary
 from protonrun.launch import direct, umu
 from protonrun.proton.discovery import validate_installation
@@ -25,6 +26,7 @@ VK_LAYER_MANGOHUD_overlay (MangoHud)
 GPU0:
   vendorID = 0x1002
   deviceID = 0x744c
+  deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
   driverID = DRIVER_ID_MESA_RADV
 """
 
@@ -44,8 +46,15 @@ def graphics_host() -> Host:
 def add_contracts(path: Path) -> None:
     script = path / "proton"
     script.write_text(
-        script.read_text() + '# "PROTON_ENABLE_WAYLAND" "PROTON_ENABLE_HDR" "PROTON_USE_WINED3D"\n'
-        '# "PROTON_NO_ESYNC" "PROTON_NO_FSYNC" "PROTON_NO_NTSYNC"\n'
+        script.read_text()
+        + "def graphics_contracts(self):\n"
+        + '    self.check_environment("PROTON_ENABLE_WAYLAND", "wayland")\n'
+        + '    self.check_environment("PROTON_ENABLE_HDR", "hdr")\n'
+        + '    if not self.check_environment("PROTON_USE_WINED3D", "wined3d"):\n'
+        + '        self.check_environment("PROTON_USE_WINED3D11", "wined3d")\n'
+        + '    self.check_environment("PROTON_NO_ESYNC", "noesync")\n'
+        + '    self.check_environment("PROTON_NO_FSYNC", "nofsync")\n'
+        + '    self.check_environment("PROTON_NO_NTSYNC", "nontsync")\n'
     )
 
 
@@ -109,6 +118,8 @@ def test_invalid_graphics_requests_fail_before_launch(
     occupied: set[str],
     reason: str,
 ) -> None:
+    if entries[0][0] == "dxvk_hud":
+        add_contracts(proton_tree)
     with pytest.raises(ValueError, match=reason):
         resolve(
             graphics_host,
@@ -225,7 +236,7 @@ def test_source_plan_redacts_values_and_does_not_prepare_prefix(
 
 def test_valve_and_unknown_builds_are_scoped(graphics_host: Host, proton_tree: Path) -> None:
     add_contracts(proton_tree)
-    (proton_tree / "version").write_text("1760000000 Proton 10.0\n")
+    (proton_tree / "version").write_text("1760000000 Proton 10.0-9\n")
     installation = validate_installation(proton_tree)
     esync = GraphicsSettings((("esync", "off"),))
     result = resolve(graphics_host, installation, Backend.DIRECT, esync, set())
@@ -272,3 +283,59 @@ def test_gamescope_session_type_alone_leaves_endpoint_unknown(
             GraphicsSettings((("gamescope", "on"),)),
             set(),
         )
+
+
+@pytest.mark.parametrize("option", ["hdr", "gamescope", "dxvk_hud"])
+def test_software_vulkan_cannot_confirm_graphics_capabilities(
+    graphics_host: Host,
+    ge_proton_11_17: Path,
+    option: str,
+) -> None:
+    add_contracts(ge_proton_11_17)
+    software = parse_summary(
+        SUMMARY.replace("DISCRETE_GPU", "CPU").replace("MESA_RADV", "MESA_LLVMPIPE")
+    )
+    host = replace(graphics_host, vulkan=software)
+    values = {"hdr": "experimental", "gamescope": "on", "dxvk_hud": "full"}
+    options: tuple[tuple[str, str], ...] = (("wayland", "on"),) if option == "hdr" else ()
+    options += ((option, values[option]),)
+    with pytest.raises(ValueError, match=r"\(unavailable\)"):
+        resolve(
+            host,
+            validate_installation(ge_proton_11_17),
+            Backend.UMU,
+            GraphicsSettings(options),
+            set(),
+        )
+
+
+def test_arch_mangohud_layers_are_host_evidence_only(
+    graphics_host: Host, proton_tree: Path
+) -> None:
+    layers = ("VK_LAYER_MANGOHUD_overlay_x86", "VK_LAYER_MANGOHUD_overlay_x86_64")
+    host = replace(graphics_host, vulkan=replace(graphics_host.vulkan, layers=layers))
+    installation = validate_installation(proton_tree)
+    capability = report(host, installation, Backend.UMU)["mangohud"]
+    assert capability.state == State.SUPPORTED
+    assert "container visibility unverified" in capability.reason
+    settings = GraphicsSettings((("mangohud", "on"),))
+    result = resolve(host, installation, Backend.UMU, settings, set())
+    assert result.environment.entries == (("MANGOHUD", "1"),)
+    wrong = replace(host, vulkan=replace(host.vulkan, layers=("VK_LAYER_MANGOHUD_overlay_fake",)))
+    assert report(wrong, installation, Backend.UMU)["mangohud"].state == State.UNKNOWN
+
+
+def test_ge_series_requires_a_verified_handler(ge_proton_11_17: Path) -> None:
+    (ge_proton_11_17 / "version").write_text("1760000000 GE-Proton11-19\n")
+    script = ge_proton_11_17 / "proton"
+    script.write_text(
+        script.read_text() + '# self.check_environment("PROTON_ENABLE_WAYLAND", "wayland")\n'
+    )
+    decisions = contracts(validate_installation(ge_proton_11_17))
+    assert decisions["wayland"].state == State.UNKNOWN
+    assert decisions["hdr"].state == State.UNSUPPORTED
+    assert decisions["dxvk_hud"].state == State.UNKNOWN
+    add_contracts(ge_proton_11_17)
+    decisions = contracts(validate_installation(ge_proton_11_17))
+    assert decisions["wayland"].state == State.SUPPORTED
+    assert decisions["dxvk_hud"].state == State.SUPPORTED

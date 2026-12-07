@@ -1,5 +1,6 @@
 """Version-scoped Proton variables and verified component options."""
 
+import re
 from pathlib import Path
 
 from protonrun.core.graphics import Capability, State
@@ -13,6 +14,16 @@ PROTON_OPTIONS = {
     "fsync": "PROTON_NO_FSYNC",
     "ntsync": "PROTON_NO_NTSYNC",
 }
+COMPAT_FLAGS = {
+    "wayland": b"wayland",
+    "hdr": b"hdr",
+    "wined3d": b"wined3d",
+    "esync": b"noesync",
+    "fsync": b"nofsync",
+    "ntsync": b"nontsync",
+}
+GE_11 = re.compile(r"GE-Proton11-\d+")
+VALVE_10 = re.compile(r"Proton[- ]10\.0(?:-\d+)?")
 GE_ONLY = {"wayland", "hdr", "ntsync"}
 COMPONENT_OPTIONS = {
     "dxvk_hud": "DXVK_HUD",
@@ -30,26 +41,38 @@ def entry_point(path: Path) -> bytes:
 
 
 def contracts(installation: Installation) -> dict[str, Capability]:
-    ge = installation.version == "GE-Proton11-17"
-    valve = installation.version in {"Proton 10.0", "Proton-10.0"}
+    ge = GE_11.fullmatch(installation.version) is not None
+    valve = VALVE_10.fullmatch(installation.version) is not None
     source = entry_point(installation.executable)
-    return {
-        option: contract(name, source, ge or (valve and option not in GE_ONLY))
+    proton = {
+        option: contract(option, name, source, ge or (valve and option not in GE_ONLY))
         for option, name in PROTON_OPTIONS.items()
-    } | {
-        option: Capability(State.SUPPORTED, "Documented DXVK or VKD3D-Proton option")
-        if ge or valve
+    }
+    bundled = proton["wined3d"].state == State.SUPPORTED
+    return proton | {
+        option: Capability(
+            State.SUPPORTED, "Documented bundled component option for this Proton series"
+        )
+        if bundled
         else Capability(State.UNKNOWN, "Bundled graphics component contract unverified")
         for option in COMPONENT_OPTIONS
     }
 
 
-def contract(name: str, source: bytes, verified: bool) -> Capability:
-    if not verified or not source:
+def contract(option: str, name: str, source: bytes, scoped: bool) -> Capability:
+    if not scoped or not source:
         return Capability(State.UNKNOWN, "Proton build contract unverified")
-    if f'"{name}"'.encode() not in source:
-        return Capability(State.UNSUPPORTED, f"Selected Proton script has no {name} contract")
-    return Capability(State.SUPPORTED, f"Selected Proton script recognizes {name}")
+    variable = name.encode()
+    flag = COMPAT_FLAGS[option]
+    handler = (
+        rb"^[ \t]*(?:if not )?self\.check_environment\([ \t]*"
+        rb"['\"]" + variable + rb"['\"][ \t]*,[ \t]*['\"]" + flag + rb"['\"][ \t]*\)"
+    )
+    if re.search(handler, source, re.M):
+        return Capability(State.SUPPORTED, f"Selected Proton script handles {name}")
+    if variable in source:
+        return Capability(State.UNKNOWN, f"Selected Proton script has an unverified {name} handler")
+    return Capability(State.UNSUPPORTED, f"Selected Proton script has no {name} contract")
 
 
 def proton_value(option: str, value: str) -> str:

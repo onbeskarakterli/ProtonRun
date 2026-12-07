@@ -28,7 +28,12 @@ label comes from an unambiguous match to a Vulkan device. The first GPU in
 the report carries no special meaning. [Linux 6.18 AMD GPU IP discovery](https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c)
 
 When installed, `vulkaninfo` probes the host loader and enumerates available
-physical devices, driver and API versions, instance extensions and layers.
+devices, upstream-reported driver versions and API versions, instance extensions
+and layers. The Vulkan report separates enumeration from hardware acceleration.
+CPU devices such as Lavapipe stay in the inventory as software. Integrated
+and discrete Vulkan GPUs count as hardware, and other device types remain
+unverified. Software-only Vulkan leaves hardware features such as experimental
+HDR and Gamescope unavailable. PCI GPU matching uses hardware Vulkan devices.
 Inspection also requests per-device extensions and verifies the device
 identity before attaching the result. Missing tools, failed probes, and
 unmatched details leave the corresponding capabilities unknown. The probe
@@ -62,7 +67,7 @@ variables stop an explicit typed choice rather than silently overriding it.
 |---|---|
 | `gpu` | Lowercase PCI address such as `0000:03:00.0`. Mesa RADV and Intel use `DRI_PRIME=pci-0000_03_00_0!`. NVIDIA proprietary PRIME offload requires a single NVIDIA GPU and the observed Optimus Vulkan layer. Ambiguous PCI-to-Vulkan matches are rejected. |
 | `wayland` | `on` or `off` using verified GE `PROTON_ENABLE_WAYLAND`. Enabling needs an observed Wayland socket. |
-| `hdr` | `experimental` or `off` using GE `PROTON_ENABLE_HDR`. Experimental activation needs explicit native Wayland and observed Vulkan. Display compatibility remains unverified. |
+| `hdr` | `experimental` or `off` using GE `PROTON_ENABLE_HDR`. Experimental activation needs explicit native Wayland and observed hardware Vulkan. Display compatibility remains unverified. |
 | `dxvk_hud` | `fps`, `full`, or `off` using `DXVK_HUD`. |
 | `dxvk_fps` | Integer 0–1000 using the verified DXGI and D3D9 frame-rate configuration keys. Zero leaves limit selection to upstream behavior. |
 | `vkd3d_cache` | `off` disables the internal VKD3D-Proton cache with `VKD3D_SHADER_CACHE_PATH=0`. |
@@ -70,14 +75,18 @@ variables stop an explicit typed choice rather than silently overriding it.
 | `esync`, `fsync`, `ntsync` | `off` uses each verified Proton disable switch. Automatic mode leaves synchronization to the selected build. The host report records whether `/dev/ntsync` is visible. |
 | `shader_cache` | `on` or `off` for the Mesa disk shader cache, via `MESA_SHADER_CACHE_DISABLE`. Requires a verified Mesa target or unambiguous all-Mesa Vulkan inventory. |
 | `mangohud` | `on` or `off` via `MANGOHUD`. Enable requires a host executable and observed Vulkan layer. |
-| `gamemode`, `gamescope` | `on` or `off`. Enable requires an installed wrapper. Nested Gamescope also needs a Wayland socket or an indicated X11 endpoint, plus observed Vulkan. |
+| `gamemode`, `gamescope` | `on` or `off`. Enable requires an installed wrapper. Nested Gamescope also needs a Wayland socket or an indicated X11 endpoint, plus observed hardware Vulkan. |
 
-The tested command contracts are scoped to GE-Proton11-17 and the documented
-Valve Proton 10.0 contract. Proton-owned options additionally check for the
-corresponding setting in the selected script. The Valve baseline enables
-WineD3D, Esync and Fsync controls under this policy. GE also exposes Wayland,
-HDR and the NTSync disable switch. Wine 11 enables NTSync when available.
-An unfamiliar Proton label keeps build-specific controls unknown.
+Graphics contracts were reviewed against GE-Proton11-17 and Valve Proton 10.0.
+Compatible numbered releases in those series can use the same controls when
+the installed Proton script has the expected environment handler and
+compatibility flag. An absent key in a reviewed series is unsupported. A
+different handler or an unreviewed series remains unknown. Bundled DXVK and
+VKD3D controls use the reviewed series contract plus the script's WineD3D
+handler as evidence. This does not inspect the bundled DLL contents.
+Valve exposes WineD3D, Esync and Fsync controls under this policy. GE also
+exposes Wayland, HDR and the NTSync disable switch. Wine 11 enables NTSync
+when available.
 [GE-Proton11-17 script](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/proton) · [Valve Proton 10.0 script](https://github.com/ValveSoftware/Proton/blob/e91ca2be0df2cef4c230cbbc0b86604d73a0bbf6/proton) · [Wine 11.0 announcement](https://github.com/wine-mirror/wine/blob/wine-11.0/ANNOUNCE.md)
 
 The GPU and cache mechanisms were checked against Mesa 25.3 documentation.
@@ -93,7 +102,13 @@ another API. [Mesa environment variables](https://docs.mesa3d.org/envvars.html) 
 
 ProtonRun passes structured arguments in the order `gamescope --`,
 `gamemoderun`, backend executable, then backend and game arguments. MangoHud
-uses the Vulkan environment switch. Gamescope combined with typed GPU
+uses the Vulkan environment switch. Detection recognizes the legacy overlay
+layer and upstream CPU-family names such as `VK_LAYER_MANGOHUD_overlay_x86`
+and `VK_LAYER_MANGOHUD_overlay_x86_64`. A detected layer confirms host
+availability only. UMU container visibility still needs a real overlay test.
+[MangoHud 0.8.4 layer manifest](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/mangohud.json.in)
+
+Gamescope combined with typed GPU
 selection, native Wayland or MangoHud is blocked pending a verified contract.
 With UMU 1.4.4, Gamescope plus GameMode is rejected because UMU deliberately
 clears `LD_PRELOAD` in a Gamescope session. Detection checks host tools and
@@ -117,5 +132,27 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct --steam-cl
 
 The optional host-tool contracts were checked on 2026-12-07. Automated Phase 4
 validation uses synthetic PCI, Vulkan and display evidence and controlled
-processes. Graphics behavior on physical hardware is pending.
+processes. The maintainer's real Arch Linux results are recorded below.
 [Phase 3 real runtime results](development-launch.md#validation-status)
+
+
+## Arch Linux validation
+
+The maintainer observed both GPUs in sysfs and matched both to RADV Vulkan
+devices. The Radeon RX 7900 XT (RDNA 3) was at `0000:03:00.0`. The Ryzen 7
+7800X3D integrated GPU (RDNA 2) was at `0000:18:00.0`. The Vulkan loader
+and both devices reported API version 1.4.363. ProtonRun detected a GNOME
+Wayland socket. MangoHud 0.8.4 was installed. The NTSync kernel module was
+available but unloaded, and GameMode and Gamescope were absent.
+
+UMU launched successfully with the RX 7900 XT explicitly selected. The
+full DXVK HUD was visible and the DXVK 60 FPS limit took effect. Launches
+with native Wayland enabled and disabled succeeded, and normal shutdown
+returned exit code 0. With native Wayland enabled, the game initially
+opened at 1024×768. Changing its resolution in the game settings resolved
+that issue.
+
+The successful launches confirm the tested configuration behavior. The
+actual rendering GPU and native Wayland protocol usage were not
+independently confirmed. End-to-end HDR and MangoHud visibility inside
+UMU remain unverified.

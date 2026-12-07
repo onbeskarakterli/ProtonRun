@@ -17,7 +17,11 @@ def matches(gpu: Gpu, device: PhysicalDevice) -> bool:
 
 
 def physical_device(gpu: Gpu, inventory: tuple[Gpu, ...], vulkan: Vulkan) -> PhysicalDevice | None:
-    devices = tuple(device for device in vulkan.devices if matches(gpu, device))
+    devices = tuple(
+        device
+        for device in vulkan.devices
+        if device.acceleration == "hardware" and matches(gpu, device)
+    )
     peers = tuple(
         item
         for item in inventory

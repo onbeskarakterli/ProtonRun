@@ -7,12 +7,12 @@ from pathlib import Path
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
-from protonrun.graphics.components import Components, components
+from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
 from protonrun.graphics.display import Display, display
 from protonrun.graphics.hardware import Gpu, inventory
 from protonrun.graphics.selection import MESA_DRIVERS, physical_device, selection
-from protonrun.graphics.vulkan import Vulkan, probe
+from protonrun.graphics.vulkan import PhysicalDevice, Vulkan, probe
 
 GPU_KEYS = {
     "DRI_PRIME",
@@ -82,10 +82,11 @@ def report(host: Host, installation: Installation, backend: Backend) -> dict[str
         result["wayland"] = host.display.wayland
     if result["hdr"].state == State.SUPPORTED:
         result["hdr"] = host.display.hdr
-    if host.vulkan.status.state != State.SUPPORTED:
+    hardware = host.vulkan.hardware
+    if hardware.state != State.SUPPORTED:
         for option in COMPONENT_OPTIONS:
             if result[option].state == State.SUPPORTED:
-                result[option] = host.vulkan.status
+                result[option] = hardware
     result["shader_cache"] = mesa_cache_status(host, None)
     if backend == Backend.UMU:
         result["gamescope_gamemode"] = Capability(
@@ -105,14 +106,18 @@ def component_status(host: Host, name: str) -> Capability:
         return Capability(State.UNAVAILABLE, f"{name} executable missing from PATH")
     if name == "gamescope":
         return gamescope_status(host)
-    if name == "mangohud" and "VK_LAYER_MANGOHUD_overlay" not in host.vulkan.layers:
-        return Capability(State.UNKNOWN, "MangoHud Vulkan layer is unverified")
+    if name == "mangohud":
+        if not MANGOHUD_LAYERS.intersection(host.vulkan.layers):
+            return Capability(State.UNKNOWN, "MangoHud Vulkan layer is unverified on host")
+        return Capability(
+            State.SUPPORTED, "MangoHud layer observed on host; UMU container visibility unverified"
+        )
     return Capability(State.SUPPORTED, "Host integration entry point detected; launch unverified")
 
 
 def gamescope_status(host: Host) -> Capability:
-    if host.vulkan.status.state != State.SUPPORTED:
-        return host.vulkan.status
+    if host.vulkan.hardware.state != State.SUPPORTED:
+        return host.vulkan.hardware
     if host.display.wayland.state != State.SUPPORTED and not host.display.x11_endpoint_indicated:
         return Capability(State.UNKNOWN, "Gamescope nested display endpoint is unverified")
     return Capability(State.SUPPORTED, "Nested Gamescope prerequisites observed; launch unverified")
@@ -230,10 +235,11 @@ def experimental_hdr(host: Host, installation: Installation, options: dict[str, 
     if contract.state == State.SUPPORTED and (
         options.get("wayland") != "on"
         or host.display.wayland.state != State.SUPPORTED
-        or host.vulkan.status.state != State.SUPPORTED
+        or host.vulkan.hardware.state != State.SUPPORTED
     ):
         return Capability(
-            State.UNAVAILABLE, "Experimental HDR requires native Wayland and observed Vulkan"
+            State.UNAVAILABLE,
+            "Experimental HDR requires native Wayland and observed hardware Vulkan",
         )
     return contract
 
@@ -244,6 +250,10 @@ def mesa_cache_status(host: Host, pci: str | None) -> Capability:
         gpu = next((item for item in host.gpus if item.pci == pci), None)
         chosen = physical_device(gpu, host.gpus, host.vulkan) if gpu else None
         devices = (chosen,) if chosen else ()
-    if devices and all(device.driver_id in MESA_DRIVERS for device in devices):
+    if devices and all(is_mesa_hardware(device) for device in devices):
         return Capability(State.SUPPORTED, "Mesa Vulkan shader-cache setting")
     return Capability(State.UNKNOWN, "No unambiguous Mesa Vulkan target for the shader cache")
+
+
+def is_mesa_hardware(device: PhysicalDevice) -> bool:
+    return device.acceleration == "hardware" and device.driver_id in MESA_DRIVERS

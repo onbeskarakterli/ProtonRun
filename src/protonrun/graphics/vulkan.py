@@ -15,6 +15,7 @@ FIELDS = (
     "deviceName",
     "driverID",
     "driverName",
+    "driverVersion",
     "apiVersion",
 )
 
@@ -31,6 +32,17 @@ class PhysicalDevice:
     driver_version: str | None
     extensions: tuple[str, ...] | None = None
 
+    @property
+    def acceleration(self) -> str:
+        if self.kind == "PHYSICAL_DEVICE_TYPE_CPU" or self.driver_id == "DRIVER_ID_MESA_LLVMPIPE":
+            return "software"
+        if self.kind in {
+            "PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU",
+            "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU",
+        }:
+            return "hardware"
+        return "unknown"
+
 
 @dataclass(frozen=True)
 class Vulkan:
@@ -39,6 +51,16 @@ class Vulkan:
     instance_extensions: tuple[str, ...] = ()
     devices: tuple[PhysicalDevice, ...] = ()
     layers: tuple[str, ...] = ()
+
+    @property
+    def hardware(self) -> Capability:
+        if self.status.state != State.SUPPORTED:
+            return self.status
+        if any(device.acceleration == "hardware" for device in self.devices):
+            return Capability(State.SUPPORTED, "Hardware Vulkan GPU enumerated on host")
+        if all(device.acceleration == "software" for device in self.devices):
+            return Capability(State.UNAVAILABLE, "Only software Vulkan devices were enumerated")
+        return Capability(State.UNKNOWN, "Vulkan hardware acceleration is unverified")
 
 
 def fields(text: str) -> PhysicalDevice:
@@ -66,7 +88,7 @@ def parse_summary(output: str) -> Vulkan:
         return Vulkan(Capability(State.UNKNOWN, "Unrecognized vulkaninfo output"))
     devices = tuple(device for block in blocks if (device := fields(block)).vendor_id)
     status = (
-        Capability(State.SUPPORTED, "Vulkan loader and physical devices enumerated")
+        Capability(State.SUPPORTED, "Vulkan loader and devices enumerated")
         if devices
         else Capability(State.UNAVAILABLE, "Loader responded but no physical devices were reported")
     )

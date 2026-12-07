@@ -164,3 +164,47 @@ def test_wayland_socket_does_not_confirm_xwayland_or_hdr(tmp_path: Path) -> None
         )
     assert result.wayland.state == State.SUPPORTED
     assert result.xwayland.state == result.hdr.state == State.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("kinds", "hardware"),
+    [
+        (("DISCRETE_GPU",), State.SUPPORTED),
+        (("CPU",), State.UNAVAILABLE),
+        (("CPU", "DISCRETE_GPU"), State.SUPPORTED),
+        (("VIRTUAL_GPU",), State.UNKNOWN),
+    ],
+)
+def test_vulkan_preserves_driver_version_and_distinguishes_software(
+    tmp_path: Path, kinds: tuple[str, ...], hardware: State
+) -> None:
+    blocks = []
+    for index, kind in enumerate(kinds):
+        driver = "MESA_LLVMPIPE" if kind == "CPU" else "MESA_RADV"
+        vendor, device = ("0x10005", "0x0000") if kind == "CPU" else ("0x1002", "0x744c")
+        blocks.append(
+            f"\tGPU{index}:\n\t\tapiVersion = 1.4.363\n"
+            "\t\tdriverVersion = 25.3.3 (104984579)\n"
+            f"\t\tvendorID = {vendor}\n\t\tdeviceID = {device}\n"
+            f"\t\tdeviceType = PHYSICAL_DEVICE_TYPE_{kind}\n\t\tdriverID = DRIVER_ID_{driver}\n"
+        )
+    output = "Vulkan Instance Version: 1.4.363\nDevices:\n" + "".join(blocks)
+    tool(tmp_path, "vulkaninfo", "cat <<'EOF_VK'\n" + output + "EOF_VK\n")
+    pci_device(tmp_path, AMD, "0x1002", "0x744c", "amdgpu")
+    observed = probe(str(tmp_path))
+    assert observed.status.state == State.SUPPORTED
+    assert observed.hardware.state == hardware
+    assert len(observed.devices) == len(kinds)
+    assert all(device.driver_version == "25.3.3 (104984579)" for device in observed.devices)
+    expected = {"DRI_PRIME": "pci-0000_03_00_0!"} if hardware == State.SUPPORTED else {}
+    assert selection(AMD, inventory(tmp_path), observed)[1] == expected
+
+
+def test_component_versions_preserve_prefixed_and_plain_numbers(tmp_path: Path) -> None:
+    tool(tmp_path, "mangohud", "echo v0.8.4\n")
+    tool(tmp_path, "gamescope", "echo 'gamescope version 3.16.15' >&2\n")
+    tool(tmp_path, "gamemoded", "echo 'gamemode version 1.8.2'\n")
+    installed = components(str(tmp_path), versions=True)
+    assert installed.mangohud_version == "0.8.4"
+    assert installed.gamescope_version == "3.16.15"
+    assert installed.gamemode_version == "1.8.2"
