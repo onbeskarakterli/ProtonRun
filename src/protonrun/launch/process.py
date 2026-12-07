@@ -10,6 +10,7 @@ from threading import Event, Thread
 from typing import BinaryIO
 
 from protonrun.core.commands import Command
+from protonrun.infrastructure.runtime import source_root
 from protonrun.launch.protocol import RESPONSE_LIMIT, Result, decode
 
 
@@ -42,6 +43,18 @@ def wait_for_worker(process: subprocess.Popen[bytes], cancel: Event) -> bytes:
     return bytes(output)
 
 
+def worker_arguments() -> list[str]:
+    root = source_root()
+    if root is None:
+        return [sys.executable, "-I", "-m", "protonrun.launch.worker"]
+
+    bootstrap = (
+        "import sys; sys.path.insert(0, sys.argv[1]); "
+        "from protonrun.launch.worker import main; main()"
+    )
+    return [sys.executable, "-I", "-S", "-c", bootstrap, str(root)]
+
+
 def spawn(request: bytes, lease_fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
     environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
     with TemporaryFile() as stream:
@@ -51,7 +64,7 @@ def spawn(request: bytes, lease_fds: tuple[int, ...]) -> subprocess.Popen[bytes]
         mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
         try:
             return subprocess.Popen(
-                [sys.executable, "-I", "-m", "protonrun.launch.worker"],
+                worker_arguments(),
                 stdin=stream,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,

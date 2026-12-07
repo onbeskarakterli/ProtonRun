@@ -2,15 +2,15 @@
 
 import sys
 from argparse import ArgumentParser, Namespace
-from importlib.metadata import distribution
 
 from protonrun.cli.development import add_launch_parser, launch
+from protonrun.infrastructure.runtime import project_metadata
 
 
 def main() -> None:
-    package = distribution("protonrun")
-    parser = ArgumentParser(description=package.metadata["Summary"])
-    parser.add_argument("--version", action="version", version=package.version)
+    version, description = project_metadata()
+    parser = ArgumentParser(description=description)
+    parser.add_argument("--version", action="version", version=version)
     subcommands = parser.add_subparsers(dest="command")
     add_launch_parser(
         subcommands.add_parser("launch", help="Development launch using installed Proton")

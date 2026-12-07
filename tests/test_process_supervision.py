@@ -109,16 +109,11 @@ def test_worker_reports_a_subreaper_startup_problem(monkeypatch: pytest.MonkeyPa
     assert not outcome.started and not outcome.wire()["raw"]
 
 
-def test_worker_reports_backend_exit_and_raw_output(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_worker_reports_backend_exit_and_raw_output(tmp_path: Path) -> None:
     import base64
     import json
-    from io import StringIO
 
-    from protonrun.launch.worker import main
+    from protonrun.launch.process import worker_arguments
 
     fake = command("print('only upstream output'); raise SystemExit(4)", tmp_path)
     request = {
@@ -127,13 +122,18 @@ def test_worker_reports_backend_exit_and_raw_output(
         "environment": fake.environment,
         "raw": True,
     }
-    # This fixture uses one direct child, so the parent test process does
-    # not need to change its subreaper status or install signal handlers.
-    monkeypatch.setattr("protonrun.launch.worker.enable_subreaper", lambda: None)
-    monkeypatch.setattr("protonrun.launch.worker.signal.signal", lambda *_args: None)
-    monkeypatch.setattr("sys.stdin", StringIO(json.dumps(request)))
-    main()
-    answer = json.loads(capsys.readouterr().out)
+    # The worker waits for every child it owns. Give it a dedicated process
+    # so it cannot wait on pytest's multiprocessing helpers.
+    completed = subprocess.run(
+        worker_arguments(),
+        cwd="/",
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    answer = json.loads(completed.stdout)
     assert answer["started"] and answer["code"] == 4 and answer["failure"] is None
     assert base64.b64decode(answer["raw"]) == b"only upstream output\n"
 

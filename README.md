@@ -42,7 +42,8 @@ ProtonRun will remember launch settings by executable path and restore them
 automatically. You will be able to reset a profile to defaults. A shared prefix
 will be the default, with custom and isolated prefixes available when needed.
 
-Use `.venv/bin/protonrun --version` in the development environment. The
+From the repository root, run `PYTHONPATH="$PWD/src" python -m protonrun.cli --version`
+with Python 3.11 or later. The source CLI runs without pip or a virtual environment. The
 [development launch guide](docs/development-launch.md) covers testing installed
 UMU and direct Proton. Real Windows application validation is pending.
 

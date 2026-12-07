@@ -10,7 +10,7 @@ src/protonrun/
   core/                         Models, policies, and use cases
   launch/                       UMU and direct Proton adapters and process supervision
   prefixes/                     Prefix inspection, ownership, backups, and leases
-  infrastructure/               Shared filesystem operations
+  infrastructure/               Shared filesystem and runtime operations
   storage/                      XDG paths and versioned profile persistence
   proton/                       Discovery, installation, and version lifecycle
   graphics/                     Capability discovery and graphics configuration
@@ -33,7 +33,7 @@ The current tree contains core models, XDG storage, a development launch entry p
 
 Entry points assemble concrete adapters and invoke core use cases. Adapters implement interfaces at the core boundary and share infrastructure for operations such as process execution, locking, and verified downloads. Core modules depend on Python and other core modules with an acyclic dependency graph. Desktop integrations invoke the public CLI and remain optional. Each adapter is independently replaceable and testable.
 
-Storage, launch diagnostics, and prefix management reuse the filesystem operations in `infrastructure`. This layer depends only on itself and the standard library. The adapter-to-adapter restriction still applies.
+Storage, launch diagnostics, and prefix management reuse the filesystem operations in `infrastructure`. The CLI and launch adapter share its source-checkout detection. This layer depends only on itself and the standard library. The adapter-to-adapter restriction still applies.
 
 Both launch backends consume the same validated request. Each translates prefix settings into its own upstream contract. Use XDG locations for ProtonRun-managed files and normalized absolute paths for profile identity. Persist versioned configuration atomically. Treat existing prefixes and user files as externally owned unless an explicit operation establishes ownership.
 

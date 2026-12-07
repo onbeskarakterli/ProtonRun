@@ -13,7 +13,7 @@ GRAPHICAL = {"gi", "gtk", "gtk4", "libadwaita", "pygobject", "gi_repository", "a
 POLICIES = {
     "": set(),
     "core": {"core"},
-    "cli": ADAPTERS | {"core", "cli"},
+    "cli": ADAPTERS | {"core", "cli", "infrastructure"},
     "gui": ADAPTERS | {"core", "gui"},
     "desktop": ADAPTERS | {"core", "desktop"},
     **{adapter: {"core", adapter} for adapter in ADAPTERS},

@@ -1,23 +1,21 @@
 # Development launch
 
-Phase 3 exposes a development launch command on x86_64 Linux. Use a project
-virtual environment and an installed Proton build. The command keeps the
+Phase 3 exposes a development launch command on x86_64 Linux. Use Python 3.11 or later
+and an installed Proton build. The command keeps the
 existing system `protonrun` wrapper intact.
 
 ## Arch Linux examples
 
-From the checkout, use the standard [development setup](development.md#setup).
+Run these commands from the repository root.
 With an installed `umu-run` on PATH (the checked contract is UMU 1.4.4) and an existing numbered Proton release
 installed at a path you select, try a separate test prefix first.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[dev]'
-.venv/bin/protonrun --version
+PYTHONPATH="$PWD/src" python -m protonrun.cli --version
 read -r -p 'Absolute path to the installed Proton directory: ' proton
 read -r -p 'Absolute path to a test Windows executable: ' exe
-.venv/bin/protonrun launch --inspect --isolated --proton "$proton" "$exe"
-.venv/bin/protonrun launch --isolated --proton "$proton" "$exe"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --inspect --isolated --proton "$proton" "$exe"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --isolated --proton "$proton" "$exe"
 ```
 
 For direct Proton use a real Steam client directory containing `steam.sh`
@@ -27,7 +25,7 @@ required for the checked direct contract. Steam need not be running.
 ```bash
 read -r -p 'Absolute path to the Steam client directory: ' steam
 scratch="$(mktemp -d)"
-.venv/bin/protonrun launch --backend direct --steam-client "$steam" \
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct --steam-client "$steam" \
   --proton "$proton" --managed-prefix --compat-root "$scratch/compat" "$exe"
 ```
 

@@ -22,6 +22,12 @@ environment. Invoke `.venv/bin/protonrun --version` explicitly when you
 already have a command with that name. Development dependencies live in the
 `dev` extra. The minimal package has no mandatory runtime dependencies.
 
+From the repository root, `PYTHONPATH="$PWD/src" python -m protonrun.cli` runs the
+CLI directly with Python 3.11 or later. Source execution reads the version and
+description from `pyproject.toml`, while installed execution uses distribution
+metadata generated from that file. The launch supervisor still starts in Python
+isolated mode and loads source modules from the checkout that supplied the CLI.
+
 ## Quality gates
 
 Run `python -m scripts.validate` from the repository root in an activated
@@ -46,7 +52,7 @@ architecture and package checks even when the aggregate passes.
 
 Architecture fixtures exercise successful and failing cases at every maximum, cycles, and GUI dependency boundaries.
 
-GitHub Actions runs the same validation on Linux with Python 3.11 and 3.13
+GitHub Actions runs the same validation on Linux with Python 3.11, 3.13, and 3.14
 for pushes to `main` or `dev` and for pull requests. The workflow has
 read-only repository permissions. It defines no publication job. Checkout
 and setup-python use the Node.js 24 runtime and require runner 2.327.1 or

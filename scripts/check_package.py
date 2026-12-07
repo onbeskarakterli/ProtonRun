@@ -154,7 +154,12 @@ def verify_entry_point(wheel: Path, target: Path, project: dict[str, Any]) -> No
         "import sys; from importlib.metadata import distribution; "
         "from pathlib import Path; dist = distribution(sys.argv[1]); "
         "assert Path(dist.locate_file('')).resolve().is_relative_to(Path(sys.prefix).resolve()); "
-        "assert (dist.metadata['Name'], dist.version) == (sys.argv[1], sys.argv[2])"
+        "assert (dist.metadata['Name'], dist.version) == (sys.argv[1], sys.argv[2]); "
+        "from threading import Event; "
+        "from protonrun.core.commands import Command; "
+        "from protonrun.launch.process import execute; "
+        "command = Command((sys.executable, '-I', '-c', 'raise SystemExit(23)'), Path.cwd(), {}); "
+        "assert execute(command, (), Event()).code == 23"
     )
     subprocess.run(
         [str(python), "-I", "-c", probe, project["name"], project["version"]],
