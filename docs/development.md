@@ -12,7 +12,7 @@ Keep stable work on `main` and ongoing development on `dev`. Use focused English
 
 ## Testing and quality gates
 
-Use Pytest for behavior, integration, and packaging tests, Coverage.py for coverage, Ruff for formatting and linting, and Mypy for static typing. Use Radon or an equivalent complexity checker, Import Linter or an equivalent dependency checker, and custom architecture tests for remaining limits. Enforce file, function, class, nesting, complexity, and dependency limits from [AGENTS.md](../AGENTS.md) in CI.
+Use Pytest for behavior, integration, and packaging tests, Coverage.py for coverage, Ruff for formatting and linting, and Mypy for static typing. Use Radon or an equivalent complexity checker, Import Linter or an equivalent dependency checker, and custom architecture tests for remaining limits. Enforce file, function, class, nesting, complexity, and dependency limits from [AGENTS.md](../AGENTS.md) in CI using the [architecture measurement rules](architecture.md#architecture-measurement).
 
 Portable tests exercise public contracts through injectable boundaries for processes, storage, and services. Keep real Proton, GTK, file manager, GPU, and packaging checks identifiable by their prerequisites. Report the actual matrix exercised. Changes to behavior need corresponding tests, and fixes need regression coverage. Remove obsolete expectations only when the intended contract changes.
 

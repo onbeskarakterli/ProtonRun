@@ -2,6 +2,8 @@
 
 Provide native AUR, DEB, RPM, and a general Linux installation method. Verify installed behavior on representative clean systems and record actual results. Keep the application core and CLI independent of GTK and desktop-specific integration. Flatpak is optional.
 
+See [native packaging research](technical-decisions.md#native-packaging-requirements) for distribution-specific inputs and remaining validation.
+
 ## Canonical metadata
 
 Define the version and shared project metadata in `pyproject.toml` when implementation begins. Record the name, application ID, description, license, homepage, repository URL, issue URL, maintainer information, and executable name. Generate or validate every downstream copy against these values.

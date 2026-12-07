@@ -71,6 +71,10 @@ graphics options depend on verified upstream support and hardware capability.
   tests, and quality checks.
 - [Packaging and release](docs/packaging-and-release.md) defines native package
   targets, metadata synchronization, and release validation.
+- [Existing installations](docs/existing-installations.md) covers Proton discovery,
+  prefix adoption, and command coexistence.
+- [Upstream research](docs/upstream-research.md) records checked versions and
+  pending compatibility validation.
 - [Engineering instructions](AGENTS.md) record the permanent repository rules.
 
 ## License

@@ -35,12 +35,101 @@ Both launch backends consume the same validated request. Each translates prefix 
 
 Graphics capability decisions combine the selected Proton version, session, GPU, and verified upstream support. Keep compatibility data outside game-specific Python modules. Use Proton-native graphics and OptiScaler as the primary integration paths. Record operations that modify game files so rollback can restore originals and preserve unrelated files.
 
-## Open decisions
+See [technical decisions](technical-decisions.md) for proposed prerequisites
+and [upstream research](upstream-research.md) for open compatibility questions.
 
-- Choose a minimum Python version and build backend after checking native distribution toolchains and PyGObject availability.
-- Confirm the application ID, executable name, maintainer identity, and SPDX license through maintainer review before populating canonical metadata.
-- Verify UMU and direct Proton prefix layouts, shared locking boundaries, and Proton-switch compatibility using upstream documentation and representative existing prefixes.
-- Define supported Proton release channels, artifact verification rules, and rollback behavior using upstream release metadata.
-- Verify the per-backend GPU and graphics matrix, including RDNA 3 FSR 4 INT8, frame generation, anti-cheat handling, and conflicts between DLL modification paths.
-- Confirm supported extension points for each target file manager, including COSMIC Files, and document the fallback when native integration is unavailable.
-- Review licensing and redistribution terms separately for Proton, UMU, OptiScaler, and associated DLLs. Record permitted download and distribution methods before shipping integrations.
+## Architecture measurement
+
+Run the checks over every tracked first-party Python file, including tests,
+fixtures containing executable Python, packaging helpers, and development scripts.
+Include extensionless or differently named Python entry points identified by
+their shebang or explicit CI inventory. Apply the same applicable metrics to
+first-party scripts in other languages using a pinned parser and document its
+syntax mapping before introducing them. Count handwritten templates and
+generators. Exclude only identified machine-generated outputs and unmodified
+third-party code using an explicit path inventory reviewed in CI. A generated
+file with handwritten logic is included. Report exclusions in the check output.
+
+- **Files.** Count physical lines after normalizing CRLF and CR to LF. Include
+  blank lines, comments, docstrings, multiline strings, decorators, and an
+  unterminated final line. A final newline terminates its line. An empty file
+  has zero lines.
+- **Functions, methods, and classes.** Count from the first decorator's starting
+  line (including its `@`) or the definition's starting line through the last
+  line of its AST node, inclusive. Include interior whitespace, comments,
+  docstrings, and nested definitions. Blank lines and comment-only lines after
+  the final statement fall outside the AST span. Check async functions and
+  nested definitions independently.
+- **Cyclomatic complexity.** Use a pinned Radon release and its default Python
+  decision rules with assertions enabled. Use each function or method block's
+  reported score. Evaluate nested functions and nested classes recursively,
+  and evaluate executable module and class bodies as separate blocks using the
+  same visitor, excluding inner definition bodies. A class average does not
+  replace individual block scores. The baseline is one.
+- **Nesting depth.** Start each module, class body, and function body at zero.
+  Each enclosing `if`, loop, `try` or `try*`, `with`, or `match` adds one.
+  `elif` and sibling clauses of that statement stay at its level, including
+  `else`, `except`, `finally`, and `case`. Async variants follow the same rules.
+  In expressions count each comprehension generator and filter and each
+  conditional expression as one additional level along its enclosed path.
+  Boolean chains affect complexity. Definition boundaries reset nesting for
+  their bodies, while decorators and defaults are measured in the enclosing
+  scope.
+- **Circular dependencies.** Build a directed graph of in-scope modules.
+  Resolve absolute and relative internal imports, including package
+  initializers executed during module loading and explicit submodule imports
+  from packages. Include imports in functions, conditional branches, and
+  `TYPE_CHECKING` blocks plus literal dynamic imports. Declare computed
+  internal imports as explicit edges, and fail on an undeclared edge.
+  Ignore interpreter re-entry into an already initializing ancestor package
+  when resolving an implicit parent load. Explicit self-imports and strongly
+  connected components with more than one node fail the zero-cycle check.
+
+The [limits](../AGENTS.md#strict-modularity-requirements) are unchanged.
+Targets guide review and maxima are inclusive CI gates. Pin checker versions
+and test the rules with examples at and beyond each boundary, including
+generated-file exclusions and relative imports.
+
+## Component and user data safety
+
+Use shared infrastructure for all providers. Provider adapters supply source
+metadata, supported layouts, integrity information, and installation plans.
+
+1. **Download.** Stage partial artifacts outside published versions. Persist
+   source identity, expected size and integrity data, and validators such as
+   ETags. Resume only if the remote object matches and its range response is
+   valid. Otherwise discard the partial artifact and restart. Verify the
+   complete artifact against upstream checksums or signatures when available.
+   Record provenance and verification status before extraction.
+2. **Extract.** Preflight archive entries in a private staging directory.
+   Reject absolute paths, drive or UNC paths, traversals, duplicate or
+   colliding destinations, special device entries, and unsupported hard links.
+   Validate symbolic links against the staging root, including chained
+   targets, cycles, and symlink ancestors. Reject links that escape or
+   redirect writes. Enforce entry, size, and expansion limits. Use
+   directory-relative no-follow operations when writing under mutable paths.
+3. **Publish.** Stage and validate a complete immutable version on the target
+   filesystem. Flush files and directory metadata before atomic publication.
+   Change the active-version pointer atomically only after validation. Keep the
+   previous version available for rollback and preserve pins and active users.
+4. **Lock.** Share locks across launchers, updates, rollbacks, removals, and
+   prefix operations by canonical resource identity. Acquire multiple locks in
+   a consistent order. Recheck state under lock and hold an appropriate
+   lease while a supervised process uses a component or prefix. Surface
+   contention and account for external tools that do not honor ProtonRun locks.
+5. **Authorize and apply.** Present the exact game directory, proposed file
+   operations, versions, conflicts, and rollback plan. Obtain explicit approval
+   for that plan and revalidate it under lock. Track ownership with a manifest
+   of canonical relative paths, original hashes, installed hashes, backups, and
+   component versions. Treat unknown or externally changed files as conflicts.
+   Back up originals before mutation and record durable transaction intent.
+   Stage same-filesystem replacements, publish each file atomically, and
+   commit the manifest only after the entire transaction succeeds.
+6. **Recover.** Treat a multi-file change as a journaled transaction with
+   recovery, since filesystem rename is atomic per entry. On failure or
+   restart, inspect the journal and restore recorded originals or remove newly
+   created files only when their identity still matches the transaction.
+   Preserve unrelated or externally changed files, keep backups available,
+   and report conflicts that make automatic recovery unsafe. Block overlapping
+   operations while recovery is pending. Reuse verified installed files across
+   launches.

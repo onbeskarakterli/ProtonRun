@@ -1,6 +1,6 @@
 # Product specification
 
-ProtonRun is a lightweight native Linux launcher for Windows executables running through Proton. The complete scope below is required for v0.1.0. The repository is in the foundation phase, and the capabilities described here are planned.
+ProtonRun is a lightweight native Linux launcher for Windows executables running through Proton. This document defines the authoritative scope of v0.1.0. Every listed feature is required for the initial release. Changes to release scope require maintainer approval. The repository is in the foundation phase, and the capabilities described here are planned.
 
 The native GUI uses GTK4, Libadwaita, and PyGObject. The Python core and CLI run independently of GUI libraries. The application follows XDG and Freedesktop standards, targets Wayland and X11 and AMD, NVIDIA, and Intel GPUs, and runs without GNOME, Steam, Heroic, or Lutris as requirements.
 
@@ -20,6 +20,7 @@ ProtonRun focuses on launching executables and configuring compatibility and gra
 - Custom environment variables.
 - Launch logs and diagnostics.
 - UMU and direct Proton backends.
+- Preserve existing command-line workflows, including scripts already using the `protonrun` name. See [existing installation compatibility](existing-installations.md).
 
 ### Profiles
 
@@ -41,11 +42,11 @@ ProtonRun focuses on launching executables and configuring compatibility and gra
 - Prevent conflicting concurrent prefix operations.
 - Validate compatibility when switching Proton versions.
 - Distinguish UMU WINEPREFIX semantics from direct Proton STEAM_COMPAT_DATA_PATH semantics.
-- Support existing prefixes without silently modifying or deleting them.
+- Support existing shared and custom prefixes. Discovery and migration previews leave existing data untouched. Obtain explicit authorization for persistent changes, including upstream upgrades on first launch into an adopted prefix.
 
 ### Proton management
 
-- Detect existing Proton installations.
+- Discover and reuse existing Proton installations, including those under `$XDG_DATA_HOME/proton` (default `~/.local/share/proton`).
 - Support configurable search directories.
 - Select a default Proton version.
 - Allow per-application version selection.
@@ -112,6 +113,7 @@ Avoid overlapping graphics modification mechanisms unless compatibility has been
 
 ### Safe game modifications
 
+- Require explicit authorization before game file modifications. Show affected files and conflicts before applying changes.
 - Use trusted upstream release sources.
 - Verify download integrity where upstream verification is available.
 - Validate archive extraction paths.
@@ -124,6 +126,8 @@ Avoid overlapping graphics modification mechanisms unless compatibility has been
 - Avoid reinstalling components on every launch.
 - Never enable DLL modifications automatically for anti-cheat games.
 - Report unknown or unverified compatibility explicitly.
+
+Use the [shared safety infrastructure](architecture.md#component-and-user-data-safety) for all providers.
 
 ### Desktop integration
 
