@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from protonrun.infrastructure.files import locked, replace_file, sync_directory
-from protonrun.launch.process import Result
+from protonrun.launch.protocol import Result
 
 KEEP_LAUNCHES = 20
 LOG_NAME = re.compile(r"(\d{19,}-[0-9a-f]{32})\.(json|raw)")

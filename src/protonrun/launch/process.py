@@ -1,42 +1,67 @@
-"""Start the isolated supervisor and propagate its structured outcome."""
+"""Start the isolated supervisor and propagate only confirmed outcomes."""
 
-import base64
 import json
 import os
 import signal
 import subprocess
 import sys
-from dataclasses import dataclass, field
-from threading import Event
+from tempfile import TemporaryFile
+from threading import Event, Thread
+from typing import BinaryIO
 
 from protonrun.core.commands import Command
+from protonrun.launch.protocol import RESPONSE_LIMIT, Result, decode
 
 
-@dataclass(frozen=True)
-class Result:
-    started: bool
-    code: int | None
-    cancelled: bool = False
-    failure: str | None = None
-    raw: bytes = field(default=b"", repr=False)
-
-    @property
-    def successful(self) -> bool:
-        return self.started and self.code == 0 and not self.cancelled and self.failure is None
+def read_response(stream: BinaryIO, buffer: bytearray) -> None:
+    # Continue draining after the limit so the worker can finish its shutdown.
+    try:
+        with stream:
+            while chunk := stream.read(65536):
+                remaining = RESPONSE_LIMIT + 1 - len(buffer)
+                buffer.extend(chunk[:remaining])
+    except OSError:
+        buffer.extend(b"\0")
 
 
-def wait_for_worker(process: subprocess.Popen[bytes], request: bytes, cancel: Event) -> bytes:
-    pending: bytes | None = request
+def wait_for_worker(process: subprocess.Popen[bytes], cancel: Event) -> bytes:
+    assert process.stdout is not None
+    output = bytearray()
+    reader = Thread(target=read_response, args=(process.stdout, output))
+    reader.start()
     forwarded = False
     while True:
         try:
-            output, _ = process.communicate(pending, timeout=0.1)
-            return output
+            process.wait(timeout=0.1)
+            break
         except subprocess.TimeoutExpired:
-            pending = None
             if cancel.is_set() and not forwarded:
                 process.send_signal(signal.SIGTERM)
                 forwarded = True
+    reader.join()
+    return bytes(output)
+
+
+def spawn(request: bytes, lease_fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+    with TemporaryFile() as stream:
+        stream.write(request)
+        stream.seek(0)
+        # Deliver an early cancellation only after the worker installs handlers.
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+        try:
+            return subprocess.Popen(
+                [sys.executable, "-I", "-m", "protonrun.launch.worker"],
+                stdin=stream,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                pass_fds=lease_fds,
+                cwd="/",
+                env=environment,
+            )
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
 
 
 def execute(
@@ -53,31 +78,15 @@ def execute(
         }
     ).encode()
     try:
-        process = subprocess.Popen(
-            [sys.executable, "-I", "-m", "protonrun.launch.worker"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-            pass_fds=lease_fds,
-            cwd="/",
-            env={key: value for key, value in os.environ.items() if not key.startswith("PYTHON")},
-        )
+        process = spawn(request, lease_fds)
     except OSError as error:
         return Result(False, None, failure=f"Cannot start launch supervisor (errno {error.errno})")
-    output = wait_for_worker(process, request, cancel)
+    output = wait_for_worker(process, cancel)
     if process.returncode != 0:
         raise ValueError("Launch supervisor did not confirm shutdown; prefix lease requires review")
     try:
-        response = json.loads(output)
-        return Result(
-            response["started"],
-            response["code"],
-            response["cancelled"],
-            response["failure"],
-            base64.b64decode(response["raw"], validate=True),
-        )
-    except (ValueError, KeyError, TypeError):
+        return decode(output)
+    except (ValueError, TypeError, RecursionError):
         raise ValueError(
             "Launch supervisor response was invalid; prefix lease requires review"
         ) from None

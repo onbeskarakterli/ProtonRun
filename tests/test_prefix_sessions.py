@@ -203,3 +203,157 @@ def test_external_use_does_not_discard_previously_verified_ownership(use: Prefix
         lease.finished()
     record = read_record(use.state, observed)
     assert record is not None and record.managed
+
+
+@pytest.mark.parametrize("interrupt", ["directory", "marker", "adoption"])
+def test_failed_preparation_keeps_durable_intent_and_refuses_retry(
+    use: PrefixUse, monkeypatch: pytest.MonkeyPatch, interrupt: str
+) -> None:
+    from protonrun.prefixes import session
+
+    authorization = None
+    if interrupt == "adoption":
+        populate(use)
+        token = preview(use)[2]
+        assert token is not None
+        authorization = Authorization(token, adopt=True)
+    observed = preview(use)[0]
+
+    def abort_initialization(paths: PrefixPaths, *, managed_root: Path) -> None:
+        assert paths.compatibility_root is not None
+        assert (use.state / "preparation.pending").is_file()
+        paths.compatibility_root.mkdir(parents=True)
+        raise OSError("interrupted after directory creation")
+
+    def abort_publication(_root: Path, _prefix: object, _record: object) -> None:
+        assert (use.state / "preparation.pending").is_file()
+        raise OSError("interrupted after ownership marker")
+
+    if interrupt == "directory":
+        monkeypatch.setattr(session, "make_empty", abort_initialization)
+    else:
+        monkeypatch.setattr(session, "write_record", abort_publication)
+    with pytest.raises(OSError, match="interrupted after"):
+        with acquire(use, observed, authorization):
+            pytest.fail("Incomplete preparation must not launch")
+    pending = use.state / "preparation.pending"
+    assert pending.is_file()
+    assert list(use.state.glob("*.busy"))
+    if interrupt == "adoption":
+        assert list((use.state / "backups").glob("*/prefix/pfx/drive_c/save"))
+    with pytest.raises(ValueError, match="Unresolved prefix preparation"):
+        with acquire(use, inspect(use.requested), authorization):
+            pytest.fail("Interrupted preparation was retried")
+
+
+def test_late_inode_contention_preserves_intent_before_ownership_claim(
+    use: PrefixUse,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import ExitStack
+
+    from protonrun.infrastructure.files import locked
+    from protonrun.prefixes import session
+    from protonrun.prefixes.inspection import Inspection
+
+    materialize = session.materialize
+    with ExitStack() as contender:
+
+        def contend(*args: object) -> Inspection:
+            prepared = materialize(use, observed, session.Preparation("initialize"))
+            key = sorted(session.physical_keys(prepared))[0]
+            contender.enter_context(locked(use.state / key))
+            return prepared
+
+        observed = preview(use)[0]
+        monkeypatch.setattr(session, "materialize", contend)
+        with pytest.raises(ValueError, match="Another ProtonRun"):
+            with acquire(use, observed, None):
+                pytest.fail("Late contention was ignored")
+    root = use.requested.compatibility_root
+    assert root is not None
+    assert root.is_dir() and not (root / ".protonrun-owner").exists()
+    assert (use.state / "preparation.pending").is_file()
+
+
+def test_partial_busy_publication_blocks_preparation_without_prefix_mutation(
+    use: PrefixUse,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from protonrun.infrastructure.files import replace_file
+    from protonrun.prefixes import journal
+
+    save = populate(use)
+    observed, approved, _ = preview(use)
+    assert approved is not None
+
+    def fail_inode(path: Path, value: bytes) -> None:
+        if path.name.startswith("inode-"):
+            raise OSError("interrupted journal write")
+        replace_file(path, value)
+
+    monkeypatch.setattr(journal, "replace_file", fail_inode)
+    with pytest.raises(OSError, match="journal write"):
+        with acquire(use, observed, Authorization(approved)):
+            pytest.fail("Incomplete lease publication must not launch")
+    assert (use.state / "preparation.pending").is_file()
+    assert (use.state / f"{observed.key}.busy").is_file()
+    assert save.read_bytes() == b"original"
+    assert not (use.state / "backups").exists()
+
+
+def test_failed_indicator_cleanup_leaves_canonical_lease_guard(
+    use: PrefixUse,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unlink = Path.unlink
+
+    def fail_inode(path: Path, missing_ok: bool = False) -> None:
+        if path.name.startswith("inode-") and path.suffix == ".busy":
+            raise OSError("fixture refuses journal removal")
+        unlink(path, missing_ok=missing_ok)
+
+    with acquire(use, preview(use)[0], None) as lease:
+        monkeypatch.setattr(Path, "unlink", fail_inode)
+        with pytest.raises(OSError, match="journal removal"):
+            lease.finished()
+        assert lease.files[0].is_file()
+    with pytest.raises(ValueError, match="Unresolved interrupted launch"):
+        with acquire(use, preview(use)[0], None):
+            pytest.fail("Failed cleanup allowed another launch")
+
+
+def test_backup_failure_prevents_adoption_and_preserves_user_bytes(
+    use: PrefixUse,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from protonrun.prefixes import session
+
+    save = populate(use)
+    observed, _, consent = preview(use)
+    assert consent is not None
+
+    def disk_full(_prefix: object, _path: Path, _digest: str) -> Path:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(session, "backup", disk_full)
+    with pytest.raises(OSError, match="disk full"):
+        with acquire(use, observed, Authorization(consent, adopt=True)):
+            pytest.fail("A failed backup allowed adoption")
+    root = use.requested.compatibility_root
+    assert root is not None
+    assert read_record(use.state, observed) is None
+    assert not (root / ".protonrun-owner").exists()
+    assert save.read_bytes() == b"original"
+
+
+def test_completed_backup_survives_failure_after_lease_acquisition(use: PrefixUse) -> None:
+    save = populate(use)
+    observed, token, _ = preview(use)
+    assert token is not None
+    with pytest.raises(OSError, match="fixture launch failed"):
+        with acquire(use, observed, Authorization(token)):
+            raise OSError("fixture launch failed")
+    (backed_up,) = (use.state / "backups").glob("*/prefix/pfx/drive_c/save")
+    assert backed_up.read_bytes() == save.read_bytes() == b"original"
+    assert (use.state / f"{observed.key}.busy").is_file()

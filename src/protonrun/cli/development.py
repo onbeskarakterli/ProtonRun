@@ -22,7 +22,8 @@ from protonrun.core.settings import (
     ProtonSelection,
 )
 from protonrun.launch import diagnostics, direct, umu
-from protonrun.launch.process import Result, execute
+from protonrun.launch.process import execute
+from protonrun.launch.protocol import Result
 from protonrun.prefixes.inspection import Inspection, inspect
 from protonrun.prefixes.records import read_record
 from protonrun.prefixes.session import Authorization, PrefixUse, acquire, preview

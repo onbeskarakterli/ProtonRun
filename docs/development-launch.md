@@ -109,20 +109,36 @@ An existing directory stays external until ownership is verified using
 a private authenticated record bound to its canonical paths, physical
 directory identities, and matching on-disk marker. A config label alone
 provides no evidence. External approval covers the exact operation,
-backend, build, paths, and inspected tree state. Before approved launch or
-adoption, ProtonRun creates a private disk snapshot of the prefix under
-`$XDG_STATE_HOME/protonrun/prefix-records/backups` and checks for changes.
-Snapshots preserve symbolic links as links and do not capture their targets
-outside the prefix. Keep separate backups of those targets. ProtonRun
-does not automatically prune prefix backups or restore a snapshot.
-Adoption adds ownership evidence after backup without moving user files.
-Local state and the prefix are assumed to remain under the user's control.
+backend, build, paths, and inspected tree state, including hashes of regular files. Before
+approved launch or adoption, ProtonRun writes a private disk snapshot
+under `$XDG_STATE_HOME/protonrun/prefix-records/backups`. It checks file
+contents, entry types, modes, modification times, and link text against
+the approved source. Directories are opened without following links.
+A symbolic link is saved as a link. Its external target needs its own
+backup. Unsupported entries, changes during copying, verification
+mismatches, and storage errors such as a full disk stop preparation
+before prefix mutation. A private manifest records the approved digest
+and entry fingerprints. Incomplete staging directories are never
+published as backups. A failed cleanup can leave a private `.pending-*`
+directory for manual review. A verified backup survives subsequent launch
+failure. Snapshots do not certify ownership metadata, ACLs, extended
+attributes, hard-link topology, or sparse allocation. The selected
+tree should be quiescent and free of mounted external data. ProtonRun
+neither prunes nor automatically restores prefix backups. Adoption adds
+ownership evidence after backup without moving user files. Local state
+and the prefix are assumed to remain under the user's control.
 
 Unrecognized schemas, incomplete layouts, and switching a bound prefix to
-a different backend, build, or installation are rejected. A previously
-external prefix must match the selected script's declared prefix schema.
-That match is a compatibility check for the observed layout, not a
-guarantee that the game or its existing Wine data will work.
+a different backend, build, or installation are rejected. A previously external prefix must match the selected script's
+declared prefix schema. A schema match establishes only the observed
+layout's compatibility. A future controlled transition must record the
+previous and requested installation identities, builds, and backends,
+assess compatibility, obtain explicit authorization, and hold the resource
+locks through a verified backup and the transition. Publish the new
+binding only after verifying successful completion. On failure retain the
+previous binding, verified backup, and recovery information, and require
+a validated rollback before relaunch. Phase 3 keeps build switches and
+backend migration blocked.
 
 Canonical path and directory device/inode locks serialize cooperating
 ProtonRun launches that share the same state directory. Proton's execution verb waits before launching, so a
@@ -133,8 +149,20 @@ without confirmed shutdown leaves private path and inode `.busy` records. Review
 whether the prefix is idle before removing any stale records reported
 by the command. Locks coordinate ProtonRun, not Steam, Wine sessions
 started elsewhere, or different mount namespaces. A replacement path can
-invalidate previous ownership or approval. Keep the chosen path stable
-through execution.
+invalidate previous ownership or approval.
+
+Preparation is serialized within the state directory. A durable
+`preparation.pending` record and the available path and inode guards
+are written before directory creation, backup, or adoption. New inode
+locks and guards are acquired before publishing ownership. Interrupted
+preparation blocks all new preparation under that state directory.
+Review the recorded paths, partial directories, ownership marker, record,
+and backups before resolving the pending record and associated guards
+manually. Keep partially prepared paths intact for review. A launch
+clears its guards only after a validated supervisor result confirms
+process family shutdown or a known failure before child creation.
+Malformed, oversized, or contradictory responses and abnormal
+supervisor exit leave the guards in place.
 
 ## Environment, logs, and history
 
@@ -145,7 +173,17 @@ Wine loader and prefix paths, Steam application IDs, `GAMEID`, `STORE`,
 `RUNTIMEPATH`, Python loader paths, and the `STEAM_COMPAT_`, `PROTON_`,
 `UMU_`, and `PRESSURE_VESSEL_` families. The adapter preserves the host's
 PATH, HOME, and XDG data location. It removes conflicting inherited
-runtime values and does not change the parent environment.
+runtime values and leaves the parent environment untouched.
+
+The environment composer exposes a separate input for future validated
+graphics contributions. Contributions are limited to explicitly listed
+graphics keys, such as `DXVK_HUD` and `PROTON_ENABLE_WAYLAND`. They can
+replace inherited values. Conflicts with explicit user settings or
+backend-owned values are rejected. A future provider must independently
+verify the setting and value for the selected build and runtime.
+Prefix paths, launcher and runtime selection, and backend variables
+remain protected. The development launcher supplies no graphics
+contributions.
 
 Diagnostics use private JSON files under
 `$XDG_STATE_HOME/protonrun/logs`. They record executable, backend,

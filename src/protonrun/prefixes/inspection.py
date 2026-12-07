@@ -1,15 +1,15 @@
 """Read-only prefix inspection and canonical resource identity."""
 
-import json
 import os
 from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
-from stat import S_ISDIR, S_ISLNK, S_ISREG
+from stat import S_ISDIR, S_ISREG
 
 from protonrun.core.executables import resolve_executable
 from protonrun.core.prefixes import PrefixPaths
+from protonrun.prefixes.snapshot import Entry, capture, fingerprint
 
 
 class Layout(StrEnum):
@@ -125,28 +125,12 @@ def prefix_version(root: Path) -> str | None:
         return stream.readline(128).strip() or None
 
 
-def state_digest(prefix: Inspection) -> str:
-    """Bind external authorization to the inspected tree metadata."""
+def state_digest(prefix: Inspection, entries: dict[str, Entry] | None = None) -> str:
+    """Bind external authorization to verified metadata and file contents."""
     root = prefix.paths.compatibility_root
     assert root is not None
-    digest = sha256(repr(prefix).encode())
-    for directory, children, files in os.walk(root, followlinks=False, onerror=raise_walk_error):
-        children.sort()
-        for name in sorted(children + files):
-            path = Path(directory) / name
-            info = path.lstat()
-            fields = (
-                str(path.relative_to(root)),
-                info.st_dev,
-                info.st_ino,
-                info.st_mode,
-                info.st_size,
-                info.st_mtime_ns,
-                info.st_ctime_ns,
-                str(path.readlink()) if S_ISLNK(info.st_mode) else None,
-            )
-            digest.update(json.dumps(fields, ensure_ascii=True).encode())
-    return digest.hexdigest()
+    snapshot = capture(root) if entries is None else entries
+    return sha256((repr(prefix) + fingerprint(snapshot)).encode()).hexdigest()
 
 
 def raise_walk_error(error: OSError) -> None:

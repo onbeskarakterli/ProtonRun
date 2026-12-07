@@ -1,6 +1,5 @@
 """Isolated Linux subreaper for one launch and its descendants."""
 
-import base64
 import ctypes
 import json
 import os
@@ -8,30 +7,13 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Thread
 from typing import BinaryIO
 
+from protonrun.launch.protocol import RAW_LIMIT, Result
+
 PR_SET_CHILD_SUBREAPER = 36
-RAW_LIMIT = 1024 * 1024
-
-
-@dataclass
-class Outcome:
-    started: bool
-    code: int | None
-    cancelled: bool = False
-    failure: str | None = None
-
-    def wire(self, output: bytearray) -> dict[str, object]:
-        return {
-            "started": self.started,
-            "code": self.code,
-            "cancelled": self.cancelled,
-            "failure": self.failure,
-            "raw": base64.b64encode(output).decode("ascii"),
-        }
 
 
 def enable_subreaper() -> None:
@@ -89,15 +71,16 @@ def wait_for_family(process: subprocess.Popen[bytes], cancelled: Event) -> int:
 
 def supervise(
     arguments: list[str], directory: str, environment: dict[str, str], raw: bool
-) -> tuple[Outcome, bytearray]:
+) -> Result:
     buffer = bytearray()
     cancelled = Event()
     signal.signal(signal.SIGTERM, lambda _number, _frame: cancelled.set())
     signal.signal(signal.SIGINT, lambda _number, _frame: cancelled.set())
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM, signal.SIGINT})
     try:
         enable_subreaper()
         if cancelled.is_set():
-            return Outcome(False, None, cancelled=True), buffer
+            return Result(False, None, cancelled=True)
         process = subprocess.Popen(
             arguments,
             cwd=directory,
@@ -108,9 +91,9 @@ def supervise(
             close_fds=True,
         )
     except OSError as error:
-        return Outcome(
+        return Result(
             False, None, failure=f"Backend or supervisor startup failed (errno {error.errno})"
-        ), buffer
+        )
     reader = None
     if process.stdout is not None:
         reader = Thread(target=drain, args=(process.stdout, buffer))
@@ -118,18 +101,18 @@ def supervise(
     code = wait_for_family(process, cancelled)
     if reader is not None:
         reader.join()
-    return Outcome(True, code, cancelled.is_set()), buffer
+    return Result(True, code, cancelled.is_set(), raw=bytes(buffer))
 
 
 def main() -> None:
     request = json.load(sys.stdin)
-    outcome, buffer = supervise(
+    outcome = supervise(
         request["arguments"],
         request["directory"],
         request["environment"],
         request["raw"],
     )
-    print(json.dumps(outcome.wire(buffer)))
+    print(json.dumps(outcome.wire()))
 
 
 if __name__ == "__main__":

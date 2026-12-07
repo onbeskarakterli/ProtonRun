@@ -5,14 +5,22 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from typing import Literal
 
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixOwner, PrefixPaths
 from protonrun.core.settings import Backend
-from protonrun.infrastructure.files import locked, read_file, replace_file, sync_directory
+from protonrun.infrastructure.files import locked
 from protonrun.prefixes.backup import backup
 from protonrun.prefixes.initialize import make_empty, make_nested_prefix
 from protonrun.prefixes.inspection import Inspection, Layout, inspect, state_digest
+from protonrun.prefixes.journal import (
+    clear,
+    publish_busy,
+    publish_intent,
+    require_idle,
+    require_prepared,
+)
 from protonrun.prefixes.records import Binding, Record, claim, read_record, serialized, write_record
 
 
@@ -44,9 +52,7 @@ class Lease:
 
     def finished(self) -> None:
         """Clear the interruption indicator after the supervisor confirms quiescence."""
-        for file in self.files:
-            file.unlink()
-        sync_directory(self.files[0].parent)
+        clear(self.files)
 
 
 def validate_locations(prefix: Inspection, use: PrefixUse) -> None:
@@ -125,63 +131,78 @@ def is_managed(record: Record | None, prefix: Inspection, owner: PrefixOwner) ->
     )
 
 
-def initialize(use: PrefixUse, prefix: Inspection) -> Inspection:
-    if use.owner != PrefixOwner.MANAGED:
-        raise ValueError("A missing external prefix cannot be initialized")
-    make_empty(prefix.paths, managed_root=use.managed_root)
-    return inspect(prefix.paths)
+@dataclass(frozen=True)
+class Preparation:
+    action: Literal["initialize", "managed", "external", "adopt"]
+    digest: str | None = None
+    record: Record | None = None
 
 
-def authorize_external(
-    use: PrefixUse, prefix: Inspection, authorization: Authorization | None
-) -> bool:
-    if authorization is None:
-        raise ValueError(
-            "External prefix may be modified by Proton; inspect and explicitly approve its use"
-        )
-    digest = state_digest(prefix)
-    if authorization.token != token_for(use, prefix, digest, adopt=authorization.adopt):
-        raise ValueError("Prefix approval is stale or scoped to a different operation")
-    backup(prefix, use.state / "backups", digest)
-    if inspect(use.requested) != prefix or state_digest(prefix) != digest:
-        raise ValueError("Prefix changed after inspection; request fresh approval")
-    return authorization.adopt
-
-
-def prepare(use: PrefixUse, prefix: Inspection, authorization: Authorization | None) -> None:
+def plan(use: PrefixUse, prefix: Inspection, authorization: Authorization | None) -> Preparation:
     validate_locations(prefix, use)
     validate_layout(prefix, use)
     record = read_record(use.state, prefix)
     check_binding(use, record)
     if prefix.layout == Layout.MISSING:
-        if authorization is not None:
-            raise ValueError("Previously inspected prefix disappeared; request fresh approval")
-        initialized = initialize(use, prefix)
-        write_record(use.state, initialized, claim(initialized, use.binding))
-        return
+        if authorization is not None or use.owner != PrefixOwner.MANAGED:
+            raise ValueError("Missing prefix needs a fresh inspection and managed initialization")
+        return Preparation("initialize")
     if is_managed(record, prefix, use.owner):
         if authorization is not None:
             raise ValueError("This prefix is already managed; request a fresh inspection")
-        return
-    prepare_external(use, prefix, record, authorization)
+        return Preparation("managed")
+    return external_plan(use, prefix, record, authorization)
 
 
-def prepare_external(
+def external_plan(
     use: PrefixUse, prefix: Inspection, record: Record | None, authorization: Authorization | None
-) -> None:
-    if record is not None and record.managed:
-        if authorization is not None and authorization.adopt:
-            raise ValueError("This prefix already has verified managed ownership")
-        authorize_external(use, prefix, authorization)
-        return
-    adopted = authorize_external(use, prefix, authorization)
-    if prefix.identity[1] == "missing":
+) -> Preparation:
+    if authorization is None:
+        raise ValueError(
+            "External prefix may be modified by Proton; inspect and explicitly approve its use"
+        )
+    if authorization.adopt and record is not None and record.managed:
+        raise ValueError("This prefix already has verified managed ownership")
+    digest = state_digest(prefix)
+    if authorization.token != token_for(use, prefix, digest, adopt=authorization.adopt):
+        raise ValueError("Prefix approval is stale or scoped to a different operation")
+    return Preparation("adopt" if authorization.adopt else "external", digest, record)
+
+
+def materialize(use: PrefixUse, prefix: Inspection, preparation: Preparation) -> Inspection:
+    if inspect(use.requested) != prefix:
+        raise ValueError("Prefix changed before preparation")
+    if preparation.digest is not None:
+        backup(prefix, use.state / "backups", preparation.digest)
+        if inspect(use.requested) != prefix or state_digest(prefix) != preparation.digest:
+            raise ValueError("Prefix changed after inspection; request fresh approval")
+    if preparation.action == "initialize":
+        make_empty(prefix.paths, managed_root=use.managed_root)
+    elif prefix.identity[1] == "missing":
         root = prefix.paths.compatibility_root
         assert root is not None
         make_nested_prefix(root)
-        prefix = inspect(prefix.paths)
-    updated = claim(prefix, use.binding) if adopted else Record(use.binding, False)
-    write_record(use.state, prefix, updated)
+    prepared = inspect(use.requested)
+    check_identity(prefix, prepared)
+    validate_layout(prepared, use)
+    return prepared
+
+
+def check_identity(prefix: Inspection, prepared: Inspection) -> None:
+    if prepared.paths != prefix.paths or any(
+        before != "missing" and before != after
+        for before, after in zip(prefix.identity, prepared.identity, strict=True)
+    ):
+        raise ValueError("Prefix path identity changed during preparation")
+
+
+def record_preparation(use: PrefixUse, prepared: Inspection, preparation: Preparation) -> None:
+    if inspect(use.requested) != prepared:
+        raise ValueError("Prepared prefix changed before ownership publication")
+    if preparation.action in {"initialize", "adopt"}:
+        write_record(use.state, prepared, claim(prepared, use.binding))
+    elif preparation.action == "external" and preparation.record is None:
+        write_record(use.state, prepared, Record(use.binding, False))
 
 
 def physical_keys(prefix: Inspection) -> set[str]:
@@ -191,13 +212,44 @@ def physical_keys(prefix: Inspection) -> set[str]:
 
 
 def acquire_physical(stack: ExitStack, state: Path, keys: set[str]) -> tuple[int, ...]:
-    return tuple(stack.enter_context(locked(state / key, blocking=False)) for key in sorted(keys))
+    try:
+        return tuple(
+            stack.enter_context(locked(state / key, blocking=False)) for key in sorted(keys)
+        )
+    except BlockingIOError:
+        raise ValueError("Another ProtonRun operation is using this prefix") from None
 
 
-def require_idle(journals: tuple[Path, ...]) -> None:
-    for journal in journals:
-        if read_file(journal) is not None:
-            raise ValueError(f"Unresolved interrupted launch; verify the prefix is idle: {journal}")
+def prepare_leased(
+    stack: ExitStack, use: PrefixUse, observed: Inspection, authorization: Authorization | None
+) -> Lease:
+    resource = use.state / observed.key
+    try:
+        descriptor = stack.enter_context(locked(resource, blocking=False))
+    except BlockingIOError:
+        raise ValueError("Another ProtonRun operation is using this prefix") from None
+    if inspect(use.requested) != observed:
+        raise ValueError("Prefix changed between inspection and launch")
+    physical = physical_keys(observed)
+    descriptors = (descriptor, *acquire_physical(stack, use.state, physical))
+    journals = (
+        resource.with_suffix(".busy"),
+        *(use.state / f"{key}.busy" for key in sorted(physical)),
+    )
+    require_idle(journals)
+    preparation = plan(use, observed, authorization)
+    pending = use.state / "preparation.pending"
+    publish_intent(pending, observed, preparation.action, use.binding, preparation.digest)
+    publish_busy(journals)
+    prepared = materialize(use, observed, preparation)
+    new_keys = physical_keys(prepared) - physical
+    added = acquire_physical(stack, use.state, new_keys)
+    new_journals = tuple(use.state / f"{key}.busy" for key in sorted(new_keys))
+    require_idle(new_journals)
+    publish_busy(new_journals)
+    record_preparation(use, prepared, preparation)
+    clear((pending,))
+    return Lease(journals + new_journals, (*descriptors, *added), prepared)
 
 
 @contextmanager
@@ -205,32 +257,8 @@ def acquire(
     use: PrefixUse, observed: Inspection, authorization: Authorization | None
 ) -> Iterator[Lease]:
     validate_locations(observed, use)
-    resource = use.state / observed.key
     with ExitStack() as stack:
-        try:
-            descriptor = stack.enter_context(locked(resource, blocking=False))
-            current = inspect(use.requested)
-            if current != observed:
-                raise ValueError("Prefix changed between inspection and launch")
-            physical = physical_keys(current)
-            descriptors = (descriptor, *acquire_physical(stack, use.state, physical))
-        except BlockingIOError:
-            raise ValueError("Another ProtonRun operation is using this prefix") from None
-        journals = (
-            resource.with_suffix(".busy"),
-            *(use.state / f"{key}.busy" for key in sorted(physical)),
-        )
-        require_idle(journals)
-        prepare(use, current, authorization)
-        prepared = inspect(use.requested)
-        new_keys = physical_keys(prepared) - physical
-        try:
-            added = acquire_physical(stack, use.state, new_keys)
-        except BlockingIOError:
-            raise ValueError("Another ProtonRun operation acquired the prepared prefix") from None
-        new_journals = tuple(use.state / f"{key}.busy" for key in sorted(new_keys))
-        require_idle(new_journals)
-        active = journals + new_journals
-        for journal in active:
-            replace_file(journal, b"Launch supervision pending\n")
-        yield Lease(active, (*descriptors, *added), prepared)
+        with locked(use.state / "preparation"):
+            require_prepared(use.state / "preparation.pending")
+            lease = prepare_leased(stack, use, observed, authorization)
+        yield lease

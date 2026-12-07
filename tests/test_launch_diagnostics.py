@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from protonrun.launch.diagnostics import KEEP_LAUNCHES, save
-from protonrun.launch.process import Result
+from protonrun.launch.protocol import Result
 
 
 def test_launch_retention_removes_old_owned_pairs_only(tmp_path: Path) -> None:

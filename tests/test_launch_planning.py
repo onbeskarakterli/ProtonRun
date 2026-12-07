@@ -102,3 +102,41 @@ def test_protected_variables_rejected_without_leaking_value(
             {"PATH": str(tmp_path)},
         )
     assert "literal secret" not in str(error.value)
+
+
+def test_validated_graphics_keys_are_separate_from_host_and_user_settings() -> None:
+    from protonrun.launch.environment import compose
+
+    output = compose(
+        {"DXVK_HUD": "old", "PROTON_ENABLE_WAYLAND": "old", "WINEPREFIX": "old"},
+        Environment((("LIBGL_DEBUG", "verbose"),)),
+        {"WINEPREFIX": "/approved"},
+        graphics=Environment((("DXVK_HUD", "fps"), ("PROTON_ENABLE_WAYLAND", "1"))),
+    )
+    assert output == {
+        "DXVK_HUD": "fps",
+        "PROTON_ENABLE_WAYLAND": "1",
+        "LIBGL_DEBUG": "verbose",
+        "WINEPREFIX": "/approved",
+    }
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["WINEPREFIX", "PROTONPATH", "STEAM_COMPAT_DATA_PATH", "UMU_NO_RUNTIME", "PROTON_USE_WOW64"],
+)
+def test_graphics_boundary_rejects_runtime_or_prefix_overrides(name: str) -> None:
+    from protonrun.launch.environment import compose
+
+    with pytest.raises(ValueError, match="not permitted"):
+        compose({}, Environment(), {}, graphics=Environment(((name, "forbidden"),)))
+
+
+def test_graphics_cannot_override_user_choice_or_backend_owned_value() -> None:
+    from protonrun.launch.environment import compose
+
+    graphics = Environment((("DXVK_HUD", "fps"),))
+    with pytest.raises(ValueError, match="conflicts"):
+        compose({}, Environment((("DXVK_HUD", "devinfo"),)), {}, graphics=graphics)
+    with pytest.raises(ValueError, match="not permitted"):
+        compose({}, Environment(), {"DXVK_HUD": "backend"}, graphics=graphics)

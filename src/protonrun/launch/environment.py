@@ -29,12 +29,30 @@ EXACT = {
 PREFIXES = ("STEAM_COMPAT_", "UMU_", "PROTON_", "PRESSURE_VESSEL_")
 
 
+# This boundary admits names only. A future provider must independently
+# verify that its setting and value apply to the selected installation.
+GRAPHICS_NAMES = {
+    "PROTON_ENABLE_WAYLAND",
+    "PROTON_USE_WINED3D",
+    "DXVK_HUD",
+    "DXVK_CONFIG",
+    "VKD3D_CONFIG",
+    "WINEDLLOVERRIDES",
+    "MANGOHUD",
+    "MANGOHUD_CONFIG",
+}
+
+
 def reserved(key: str) -> bool:
     return key in EXACT or key.startswith(PREFIXES)
 
 
 def compose(
-    host: Mapping[str, str], effective: Environment, requirements: dict[str, str]
+    host: Mapping[str, str],
+    effective: Environment,
+    requirements: dict[str, str],
+    *,
+    graphics: Environment = Environment(),
 ) -> dict[str, str]:
     result = {
         key: value
@@ -45,4 +63,17 @@ def compose(
         if reserved(key):
             raise ValueError(f"Environment variable {key} is reserved for the launch backend")
         result[key] = value
-    return result | requirements
+    provider_values = graphics_values(graphics, effective, requirements)
+    return result | provider_values | requirements
+
+
+def graphics_values(
+    graphics: Environment, user: Environment, requirements: dict[str, str]
+) -> dict[str, str]:
+    user_names = {name for name, _ in user.entries}
+    for name, _ in graphics.entries:
+        if name not in GRAPHICS_NAMES or name in requirements:
+            raise ValueError(f"Graphics contribution {name} is not permitted")
+        if name in user_names:
+            raise ValueError(f"Graphics contribution {name} conflicts with user settings")
+    return dict(graphics.entries)

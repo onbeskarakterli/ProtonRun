@@ -12,7 +12,8 @@ import pytest
 from protonrun.core.commands import Command
 from protonrun.infrastructure.files import locked
 from protonrun.launch.process import execute
-from protonrun.launch.worker import RAW_LIMIT, drain, supervise
+from protonrun.launch.protocol import RAW_LIMIT
+from protonrun.launch.worker import drain, supervise
 
 
 def command(source: str, root: Path) -> Command:
@@ -103,9 +104,9 @@ def test_worker_reports_a_subreaper_startup_problem(monkeypatch: pytest.MonkeyPa
         # Keep worker signal handlers local to the worker in production.
         patch.setattr("protonrun.launch.worker.signal.signal", lambda *_args: None)
         patch.setattr("protonrun.launch.worker.enable_subreaper", unavailable)
-        outcome, data = supervise(["never invoked"], "/", {}, False)
+        outcome = supervise(["never invoked"], "/", {}, False)
     assert outcome.failure == "Backend or supervisor startup failed (errno 1)"
-    assert not outcome.started and not outcome.wire(data)["raw"]
+    assert not outcome.started and not outcome.wire()["raw"]
 
 
 def test_worker_reports_backend_exit_and_raw_output(
@@ -135,3 +136,46 @@ def test_worker_reports_backend_exit_and_raw_output(
     answer = json.loads(capsys.readouterr().out)
     assert answer["started"] and answer["code"] == 4 and answer["failure"] is None
     assert base64.b64decode(answer["raw"]) == b"only upstream output\n"
+
+
+def test_stubborn_child_requires_sigkill(tmp_path: Path) -> None:
+    import signal
+
+    script = (
+        "import signal,time; from pathlib import Path; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); Path('stubborn').touch(); time.sleep(20)"
+    )
+    requested = Event()
+    with ThreadPoolExecutor(max_workers=1) as pool, locked(tmp_path / "lease") as descriptor:
+        future = pool.submit(execute, command(script, tmp_path), (descriptor,), requested)
+        wait_for_file(tmp_path / "stubborn")
+        requested.set()
+        result = future.result(timeout=7)
+    assert result.started and result.cancelled and result.code == -signal.SIGKILL
+
+
+def test_pending_startup_cancellation_prevents_backend_creation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import signal
+    from typing import Any
+
+    original = subprocess.Popen
+
+    def delayed_worker(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+        del args
+        program = "import time; time.sleep(0.25); from protonrun.launch.worker import main; main()"
+        worker = original([sys.executable, "-I", "-c", program], **kwargs)
+        worker.send_signal(signal.SIGTERM)
+        return worker
+
+    monkeypatch.setattr("protonrun.launch.process.subprocess.Popen", delayed_worker)
+    with locked(tmp_path / "lease") as descriptor:
+        result = execute(
+            command("from pathlib import Path; Path('started').touch()", tmp_path),
+            (descriptor,),
+            Event(),
+        )
+    assert result.cancelled and not result.started and result.code is None
+    assert not (tmp_path / "started").exists()
