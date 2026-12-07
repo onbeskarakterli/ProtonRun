@@ -166,3 +166,25 @@ prefix. The game closed normally.
 The successful launches confirm the tested configuration behavior. The
 actual rendering GPU and native Wayland protocol usage were not
 independently confirmed. End-to-end HDR remains unverified.
+
+
+### Final graphics observations
+
+The maintainer ran a custom DXVK HUD with FPS, frametimes, and GPU utilization.
+The frametime graph appeared separately in the lower-left corner and the game
+launched normally. Scale and opacity were configured. Their exact visual
+values were not measured independently.
+
+A process-scoped MangoHud overlay appeared in the top-right and eventually
+displayed both GPUs. VRAM initially read 0.0 GB, and both memory values
+appeared later. Independent sysfs readings were approximately 5.0 GiB for
+the RX 7900 XT and 16 MiB for the integrated GPU. Assigning Right Shift + F10
+to visibility conflicted with the existing preset shortcut. Removing the
+override restored normal visibility toggling.
+
+One preset transition showed overlapping text and missing numerical values.
+Position switching sometimes took two or three presses. The causes of those
+observations are still undetermined. Gamescope was absent on the test system,
+so its real-game behavior remains unverified. Physical rendering GPU
+selection, native Wayland protocol usage, and end-to-end HDR remain
+independently unverified.

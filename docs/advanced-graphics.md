@@ -11,9 +11,14 @@ and the launch-plan command.
 Set values in the existing `graphics` object or with repeatable
 `--graphics ID=VALUE` flags. Global defaults, profile overrides, and
 launch overrides combine per key. Explicit `auto` clears an inherited setting
-and delegates to upstream. To reset a custom HUD, reset the preset and its
-custom items or styling independently. Settings use the existing schema 2,
-and older `dxvk_hud=fps`, `full`, and `off` values retain their behavior.
+and delegates to upstream. Disabling MangoHud, Gamescope, or the DXVK HUD
+keeps their child settings saved and skips their runtime checks and
+contributions. Switching from Custom to a preset keeps the custom indicators
+for the next time Custom is selected. Dual-overlay permission applies only
+while both typed overlays are enabled. The launch plan lists saved inactive
+keys in `inactive_graphics_options`. The catalogue exposes the dependencies
+as `active_when`. Stored values still undergo schema 2 validation, and older
+`dxvk_hud=fps`, `full`, and `off` values retain their behavior.
 
 ## DXVK HUD
 
@@ -63,9 +68,31 @@ are present. Host evidence does not establish UMU container visibility.
 | `mangohud_font_size` | 8–96, mapped to `font_size`. |
 | `mangohud_opacity` | 0–1, mapped to text and element `alpha`. |
 | `mangohud_fps` | 0–1000, mapped to `fps_limit`. Zero disables the limiter. |
-| `mangohud_toggle` | `Shift_R`, `Control_R`, or `Alt_R` plus F1–F12, such as `Shift_R+F10`. |
+| `mangohud_toggle` | Visibility shortcut. Default is Right Shift + F12. |
+| `mangohud_toggle_preset` | Preset cycling shortcut. Default is Right Shift + F10. |
+| `mangohud_toggle_position` | Position switching shortcut. Default is Right Shift + F11. |
+| `mangohud_gpu_mode` | `auto` delegates to MangoHud and preserves its external configuration when no other typed options apply. `follow` monitors the explicitly selected rendering PCI device. `specific` uses `mangohud_gpu`. `all` selects all GPUs detected by MangoHud by leaving the process-scoped PCI and index filters unset. |
+| `mangohud_gpu` | Lowercase PCI address such as `0000:03:00.0`. Applies only in Specific mode. |
+| `mangohud_gpu_name` | `on` or `off` for MangoHud's GPU name indicator, sourced from the application's GPU name rather than a label for each monitored device. |
 
-Telemetry requires suitable hardware, drivers and permissions. Simultaneous
+Shortcuts accept `Shift_R`, `Control_R`, or `Alt_R` with F1–F12. Only
+explicit overrides are emitted. Each shortcut can reset independently with
+`auto`. ProtonRun checks conflicts against the other effective shortcuts and
+the upstream Right Shift + F9 FPS-metrics reset. No shortcuts are handled by
+ProtonRun itself.
+[MangoHud 0.8.4 defaults and parser](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay_params.cpp)
+
+Telemetry requires suitable hardware, drivers and permissions. Follow mode
+requires a typed PCI rendering choice because upstream automatic rendering
+selection may differ from host enumeration. Follow and Specific pass
+`pci_dev` only after a unique PCI match with a recognized driver and visible DRM render node. They do
+not emit `gpu_list` or modify rendering selection. The unfiltered vendor
+inventory is determined by MangoHud, so some devices may still be invisible
+inside a container. [MangoHud PCI and driver discovery](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.cpp) ·
+[MangoHud PCI selection and all-device fallback](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h) ·
+[MangoHud GPU name indicator](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
+
+Simultaneous
 typed DXVK and MangoHud overlays require `allow_dual_hud=on`. ProtonRun
 rejects multiple positive typed FPS limiters and detectable external
 environment conflicts. A game or implicit driver config file can still
@@ -169,3 +196,28 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct \
 The launch plan omits sensitive environment values and game arguments. Actual
 Phase 4B overlay telemetry, frame limiting and scaling still need validation
 on the target system. [Maintainer’s existing Arch results](development-graphics.md#arch-linux-validation)
+
+
+To verify monitoring independently of rendering, substitute the PCI addresses
+reported by `hardware`. This example renders on the discrete GPU and requests
+MangoHud telemetry from the integrated GPU in a separate disposable prefix.
+
+```bash
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+  --managed-prefix --compat-root "$scratch/telemetry" --proton "$proton" --plan \
+  --graphics gpu=0000:03:00.0 --graphics dxvk_hud=off --graphics mangohud=on \
+  --graphics mangohud_preset=performance --graphics mangohud_gpu_mode=specific \
+  --graphics mangohud_gpu=0000:18:00.0 --graphics mangohud_gpu_name=on "$exe"
+
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+  --managed-prefix --compat-root "$scratch/telemetry" --proton "$proton" \
+  --graphics gpu=0000:03:00.0 --graphics dxvk_hud=off --graphics mangohud=on \
+  --graphics mangohud_preset=performance --graphics mangohud_gpu_mode=specific \
+  --graphics mangohud_gpu=0000:18:00.0 --graphics mangohud_gpu_name=on "$exe"
+```
+
+In that session, verify the default Right Shift + F12, F10, and F11 actions.
+To verify independent reset and collision handling, repeat the plan with
+`--graphics mangohud_toggle=Shift_R+F10` and expect a conflict. With
+`--graphics mangohud_toggle_preset=Alt_R+F10` added, the plan should accept the
+two different shortcuts. Reset either with its own `=auto` option.

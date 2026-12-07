@@ -81,6 +81,9 @@ def resolution(value: str) -> bool:
 
 
 ON_OFF = ("on", "off")
+SHORTCUTS = tuple(
+    f"{modifier}+F{key}" for modifier in ("Shift_R", "Control_R", "Alt_R") for key in range(1, 13)
+)
 
 OPTIONS = {
     "gpu": Option(COMPATIBILITY, "GPU PCI address", "pci"),
@@ -140,16 +143,16 @@ OPTIONS = {
     "mangohud_font_size": Option(MONITORING, "MangoHud font size", "integer", bounds=("8", "96")),
     "mangohud_opacity": Option(MONITORING, "MangoHud opacity", "decimal", bounds=("0", "1")),
     "mangohud_fps": Option(PERFORMANCE, "MangoHud frame cap", "integer", bounds=("0", "1000")),
-    "mangohud_toggle": Option(
-        MONITORING,
-        "MangoHud visibility shortcut",
-        "choice",
-        tuple(
-            f"{modifier}+F{key}"
-            for modifier in ("Shift_R", "Control_R", "Alt_R")
-            for key in range(1, 13)
-        ),
+    "mangohud_toggle": Option(MONITORING, "MangoHud visibility shortcut", "shortcut", SHORTCUTS),
+    "mangohud_toggle_preset": Option(MONITORING, "MangoHud preset shortcut", "shortcut", SHORTCUTS),
+    "mangohud_toggle_position": Option(
+        MONITORING, "MangoHud position shortcut", "shortcut", SHORTCUTS
     ),
+    "mangohud_gpu_mode": Option(
+        MONITORING, "MangoHud monitoring GPU mode", "choice", ("follow", "specific", "all")
+    ),
+    "mangohud_gpu": Option(MONITORING, "MangoHud monitoring PCI address", "pci"),
+    "mangohud_gpu_name": Option(MONITORING, "MangoHud GPU name indicator", "switch", ON_OFF),
     "allow_dual_hud": Option(
         MONITORING, "Allow both explicitly enabled overlays", "choice", ("on",)
     ),

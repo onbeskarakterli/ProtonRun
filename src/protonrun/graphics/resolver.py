@@ -8,6 +8,7 @@ from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
 from protonrun.graphics import gamescope, hud, translation
+from protonrun.graphics.activation import active_options
 from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
 from protonrun.graphics.display import Display, display
@@ -69,13 +70,21 @@ class GraphicsPlan:
     wrappers: tuple[str, ...] = ()
 
 
-def observe(host: Mapping[str, str], *, detailed: bool = False, versions: bool = False) -> Host:
+def observe(
+    host: Mapping[str, str],
+    *,
+    detailed: bool = False,
+    versions: bool | frozenset[str] | None = None,
+    enabled_tools: frozenset[str] | None = None,
+) -> Host:
     path = host.get("PATH", "")
     return Host(
         inventory(),
         probe(path, detailed=detailed),
         display(host),
-        components(path, versions=detailed or versions),
+        components(
+            path, versions=detailed if versions is None else versions, enabled_tools=enabled_tools
+        ),
         Path("/dev/ntsync").is_char_device(),
     )
 
@@ -212,7 +221,7 @@ def resolve(
     graphics: GraphicsSettings,
     occupied: set[str],
 ) -> GraphicsPlan:
-    options = {key: value for key, value in graphics.entries if value != "auto"}
+    options = active_options(graphics)
     if not options:
         return GraphicsPlan()
     check_conflicts(options, occupied, backend)
@@ -234,7 +243,7 @@ def resolve(
             require(key, option_status(host, decisions, installation, options, key, value))
             values.update(environment_option(key, value))
     values.update(hud.dxvk_hud(options, installation))
-    values.update(hud.mango_config(options))
+    values.update(hud.mango_config(options, host.gpus))
     values.update(translation.environment(options))
     if conflicting := values.keys() & occupied:
         raise ValueError(

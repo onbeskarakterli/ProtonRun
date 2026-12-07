@@ -164,7 +164,7 @@ def test_mango_process_configuration_is_deterministic(
         mangohud_position="bottom-right",
         mangohud_font_size="20",
         mangohud_opacity="0.8",
-        mangohud_toggle="Shift_R+F10",
+        mangohud_toggle="Control_R+F10",
         mangohud_fps="60",
     )
     assert result["MANGOHUD"] == "1"
@@ -172,7 +172,7 @@ def test_mango_process_configuration_is_deterministic(
     assert values["legacy_layout"] == "0"
     assert values["fps"] == values["gpu_temp"] == values["vram"] == "1"
     assert values["frame_timing"] == values["cpu_stats"] == "0"
-    assert values["toggle_hud"] == "Shift_R+F10" and values["fps_limit"] == "60"
+    assert values["toggle_hud"] == "Control_R+F10" and values["fps_limit"] == "60"
     assert values["position"] == "bottom-right" and values["alpha"] == "0.8"
     assert config.read_text() == "fps_limit=72\n"
     assert "read_cfg" not in values
@@ -182,10 +182,9 @@ def test_mango_process_configuration_is_deterministic(
     ("options", "occupied", "reason"),
     [
         ({"dxvk_hud": "custom"}, set(), "requires dxvk_hud_items"),
-        ({"dxvk_hud_scale": "2"}, set(), "enabled preset"),
         ({"mangohud": "on", "dxvk_hud": "basic"}, set(), "allow_dual_hud"),
         ({"mangohud": "on", "mangohud_preset": "fps"}, {"MANGOHUD_CONFIGFILE"}, "conflicts"),
-        ({"dxvk_fps": "60", "mangohud_fps": "72"}, set(), "only one typed"),
+        ({"dxvk_fps": "60", "mangohud": "on", "mangohud_fps": "72"}, set(), "only one typed"),
         ({"dxvk_fps": "60", "dxvk_gpl": "off"}, {"DXVK_CONFIG"}, "conflicts"),
         ({"vkd3d_log": "warn"}, {"VKD3D_LOG_FILE"}, "conflicts"),
         ({"dxvk_gpl": "on"}, set(), "extension is unverified"),

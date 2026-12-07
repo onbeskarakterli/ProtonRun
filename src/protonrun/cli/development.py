@@ -23,7 +23,6 @@ from protonrun.core.settings import (
     LaunchSettings,
     ProtonSelection,
 )
-from protonrun.graphics.resolver import observe
 from protonrun.launch import diagnostics, direct, umu
 from protonrun.launch.process import execute
 from protonrun.launch.protocol import Result
@@ -271,14 +270,7 @@ def prepare_command(
     observed: Inspection,
 ) -> Command | None:
     installation = use.installation
-    active = any(value != "auto" for _, value in settings.graphics.entries)
-    preferences = dict(settings.graphics.entries)
-    detailed = args.plan or preferences.get("dxvk_gpl") == "on"
-    versions = any(
-        key.startswith(("gamescope_", "mangohud_")) and value != "auto"
-        for key, value in preferences.items()
-    )
-    host = observe(os.environ, detailed=detailed, versions=versions) if detailed or active else None
+    host = graphics.observe_for_launch(settings, report_host=args.plan)
     contribution = graphics.plan(os.environ, installation, settings, host)
     command = graphics.wrap(
         backend_plan(args, locations, request, settings, use, observed, contribution.environment),

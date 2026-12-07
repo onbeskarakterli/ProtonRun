@@ -53,17 +53,29 @@ def version(executable: str | None) -> str | None:
     return match[1] if match else None
 
 
-def components(path: str, *, versions: bool = False) -> Components:
-    mango = find("mangohud", path)
-    gamemode = find("gamemoderun", path)
-    scope = find("gamescope", path)
+def components(
+    path: str,
+    *,
+    versions: bool | frozenset[str] = False,
+    enabled_tools: frozenset[str] | None = None,
+) -> Components:
+    commands = {"mangohud": "mangohud", "gamemode": "gamemoderun", "gamescope": "gamescope"}
+    available = {
+        name: find(command, path)
+        for name, command in commands.items()
+        if enabled_tools is None or name in enabled_tools
+    }
+    mango = available.get("mangohud")
+    gamemode = available.get("gamemode")
+    scope = available.get("gamescope")
     if not versions:
         return Components(mango, gamemode, scope)
+    requested = {"mangohud", "gamemode", "gamescope"} if versions is True else versions
     return Components(
         mango,
         gamemode,
         scope,
-        version(mango),
-        version(find("gamemoded", path)),
-        version(scope),
+        version(mango) if "mangohud" in requested else None,
+        version(find("gamemoded", path)) if "gamemode" in requested else None,
+        version(scope) if "gamescope" in requested else None,
     )

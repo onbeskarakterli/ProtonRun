@@ -3,8 +3,10 @@
 from dataclasses import asdict
 
 from protonrun.core.graphics_options import OPTIONS
+from protonrun.graphics.activation import dependencies
 from protonrun.graphics.gamescope import GAMESCOPE_KEYS
 from protonrun.graphics.hud import DXVK_STYLE, MANGO_KEYS
+from protonrun.graphics.mango import MONITORING_KEYS, SHORTCUT_FIELDS
 
 DXVK_SOURCE = "https://github.com/doitsujin/dxvk/blob/ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6"
 MANGO_SOURCE = "https://github.com/flightlessmango/MangoHud/blob/v0.8.4/data/MangoHud.conf"
@@ -74,7 +76,7 @@ REFERENCES = {
         key: (
             MANGO_SOURCE,
             "MangoHud on, observed host layer and reviewed 0.8 version",
-            "External MangoHud configuration; custom preset and indicator list must be paired",
+            "External MangoHud configuration",
         )
         for key in MANGO_KEYS
     },
@@ -94,14 +96,39 @@ DEFAULT_REFERENCE = (
 )
 
 
+def provider_notes(key: str) -> dict[str, object]:
+    if key in SHORTCUT_FIELDS:
+        return {
+            "upstream_default": SHORTCUT_FIELDS[key][1],
+            "conflicts": "Other effective MangoHud shortcuts, including unchanged upstream defaults",
+        }
+    if key == "mangohud_items":
+        return {
+            "requires": "MangoHud custom preset",
+            "conflicts": "External MangoHud configuration",
+        }
+    if key in MONITORING_KEYS:
+        return {
+            "requires": "MangoHud on with a reviewed version; specific or follow requires an observed PCI GPU",
+            "conflicts": "External MangoHud configuration",
+        }
+    return {}
+
+
 def catalog() -> dict[str, dict[str, object]]:
     entries = {}
+    active = dependencies()
     for key, option in OPTIONS.items():
         source, requires, conflicts = REFERENCES.get(key, DEFAULT_REFERENCE)
-        entries[key] = asdict(option) | {
-            "reset": "auto",
-            "source": source,
-            "requires": requires,
-            "conflicts": conflicts,
-        }
+        entries[key] = (
+            asdict(option)
+            | {
+                "reset": "auto",
+                "source": source,
+                "requires": requires,
+                "conflicts": conflicts,
+                "active_when": active.get(key, {}),
+            }
+            | provider_notes(key)
+        )
     return entries

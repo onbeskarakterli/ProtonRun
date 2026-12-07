@@ -1,6 +1,7 @@
 """Development-facing graphics inspection and option parsing."""
 
 import json
+import os
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 
@@ -10,6 +11,7 @@ from protonrun.core.graphics_options import OPTIONS
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
 from protonrun.core.settings import LaunchSettings
+from protonrun.graphics.activation import active_options, inactive_keys
 from protonrun.graphics.catalog import catalog
 from protonrun.graphics.resolver import GraphicsPlan, Host, observe, report, resolve
 from protonrun.graphics.selection import physical_device, selection
@@ -64,6 +66,30 @@ def show_catalog() -> None:
     print(json.dumps(catalog(), indent=2))
 
 
+def observe_for_launch(settings: LaunchSettings, *, report_host: bool) -> Host | None:
+    if report_host:
+        return observe(os.environ, detailed=True)
+    preferences = active_options(settings.graphics)
+    if not preferences:
+        return None
+    tools = frozenset(
+        component
+        for component in ("gamescope", "mangohud", "gamemode")
+        if preferences.get(component) == "on"
+    )
+    versions = frozenset(
+        component
+        for component in tools
+        if any(key.startswith(component + "_") for key in preferences)
+    )
+    return observe(
+        os.environ,
+        detailed=preferences.get("dxvk_gpl") == "on",
+        versions=versions,
+        enabled_tools=tools,
+    )
+
+
 def plan(
     environment: Mapping[str, str],
     installation: Installation,
@@ -108,6 +134,7 @@ def show_plan(
                 "compatibility_root": str(paths.compatibility_root),
                 "wine_prefix": str(paths.wine_prefix),
                 "graphics": effective,
+                "inactive_graphics_options": sorted(inactive_keys(settings.graphics)),
                 "selected_gpu": effective["gpu"],
                 "environment_names": sorted(command.environment),
                 "graphics_environment_names": sorted(
