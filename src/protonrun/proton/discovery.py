@@ -35,11 +35,20 @@ def read_small(path: Path, limit: int) -> bytes:
 
 
 def runtime_present(root: Path) -> bool:
-    regular = root / "files/bin"
-    wow64 = root / "files/bin-wow64"
-    if (regular / "wine").exists():
-        return all(runnable(regular / name) for name in ("wine", "wine64", "wineserver"))
-    return all(runnable(wow64 / name) for name in ("wine", "wineserver"))
+    files = root / "files"
+    regular = files / "bin"
+    wine = regular / "wine"
+    if not (wine.exists() or wine.is_symlink()):
+        wow64 = files / "bin-wow64"
+        return all(runnable(wow64 / name) for name in ("wine", "wineserver"))
+    if not runnable(wine) or not runnable(regular / "wineserver"):
+        return False
+
+    wine64 = regular / "wine64"
+    if wine64.exists() or wine64.is_symlink():
+        return runnable(wine64)
+    # Unified WoW64 puts its Wine libraries and shared data under files/.
+    return (files / "lib/wine").is_dir() and (files / "share/wine").is_dir()
 
 
 def backends(root: Path, source: bytes) -> frozenset[Backend]:

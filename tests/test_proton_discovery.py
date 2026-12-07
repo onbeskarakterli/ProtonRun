@@ -63,3 +63,36 @@ def test_search_roots_include_conventional_user_and_steam_paths(tmp_path: Path) 
     assert roots[:3] == (tmp_path / "installed", tmp_path / "managed", tmp_path / "data/proton")
     assert tmp_path / "home/.steam/steam/compatibilitytools.d" in roots
     assert tmp_path / "data/Steam/steamapps/common" in roots
+
+
+def test_discovers_unified_wow64_with_session_manifest(ge_proton_11_17: Path) -> None:
+    installations = discover([ge_proton_11_17.parent])
+    (installation,) = installations
+    assert installation.root == ge_proton_11_17
+    assert installation.version == "GE-Proton11-17"
+    assert installation.prefix_version == "11.0-100"
+    assert installation.backends == {Backend.UMU, Backend.DIRECT}
+
+
+def test_discovers_separate_wow64_bin_directory(proton_tree: Path) -> None:
+    (proton_tree / "files/bin/wine64").unlink()
+    (proton_tree / "files/bin").rename(proton_tree / "files/bin-wow64")
+    assert validate_installation(proton_tree).backends == {Backend.UMU, Backend.DIRECT}
+    (proton_tree / "files/bin-wow64/wineserver").unlink()
+    assert discover([proton_tree]) == ()
+
+
+@pytest.mark.parametrize("part", ["bin/wine", "bin/wineserver", "lib/wine", "share/wine"])
+def test_rejects_incomplete_unified_wow64(ge_proton_11_17: Path, part: str) -> None:
+    component = ge_proton_11_17 / "files" / part
+    if component.is_dir():
+        component.rmdir()
+        component.touch()
+    else:
+        component.chmod(0o600)
+    assert discover([ge_proton_11_17]) == ()
+
+
+def test_rejects_nonexecutable_legacy_wine64(ge_proton_11_17: Path) -> None:
+    (ge_proton_11_17 / "files/bin/wine64").touch()
+    assert discover([ge_proton_11_17]) == ()

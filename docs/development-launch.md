@@ -59,7 +59,15 @@ candidate and creates no files.
 
 The current inventory recognizes numbered Proton, GE-Proton, and
 UMU-Proton builds with a timestamped `version` file, executable entry
-point, Wine runtime, and declared prefix schema. An absolute canonical
+point, Wine runtime, and declared prefix schema. Discovery accepts the unified
+x86_64 WoW64 layout with executable `files/bin/wine` and `wineserver` plus
+`files/lib/wine` and `files/share/wine` directories. Legacy `files/bin` builds
+with a separate `wine64` must have all three executables. Builds with a
+separate `files/bin-wow64` use the executable `wine` and `wineserver` pair there.
+These checks identify installed layouts. Host library compatibility still
+requires a real launch. [GE-Proton11-17 build rules](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/Makefile.in)
+
+An absolute canonical
 installation path is the identity. Display versions can be duplicated.
 Aliases to the same installation are deduplicated. A pinned version
 requires exactly one matching installation, and an unavailable or
@@ -74,11 +82,14 @@ See [settings precedence](storage-and-profiles.md#identity-and-effective-setting
   the inspected compatibility root in `WINEPREFIX`, and
   `PROTON_VERB=waitforexitandrun`. It accepts recognized Proton tool
   manifests for Steam Linux Runtime app IDs 1391110, 1628350, and 4183110.
-  A selected absolute Proton path avoids UMU's token-based Proton download.
+  The GE-Proton11-17 manifest uses version 2, app ID 4183110 (Steam Linux
+  Runtime 4), and `use_sessions=1`. UMU 1.4.4 resolves the runtime from the app
+  ID and wraps the manifest command with the selected verb. ProtonRun continues
+  to supervise the launched process family. A selected absolute Proton path avoids UMU's token-based Proton download.
   UMU can still provision or update its container runtime and launcher
   data on first use and may need network access. It can write cache
   directories, compatibility metadata, and user links in the prefix.
-  [UMU 1.4.4 launch source](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py)
+  [UMU 1.4.4 manifest and runtime handling](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_runtime.py) · [UMU 1.4.4 launch source](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py)
 - **Direct Proton** passes `STEAM_COMPAT_DATA_PATH` and the real
   `STEAM_COMPAT_CLIENT_INSTALL_PATH` to the Proton executable with
   `waitforexitandrun`. It requires an installed Wine runtime, a real

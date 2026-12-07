@@ -26,3 +26,21 @@ def proton_tree(tmp_path: Path) -> Path:
     )
     proton.chmod(0o700)
     return root
+
+
+@pytest.fixture
+def ge_proton_11_17(proton_tree: Path) -> Path:
+    (proton_tree / "files/bin/wine64").unlink()
+    (proton_tree / "files/lib/wine").mkdir(parents=True)
+    (proton_tree / "files/share/wine").mkdir()
+    (proton_tree / "toolmanifest.vdf").write_text(
+        '"manifest"\n'
+        "{\n"
+        '  "version" "2"\n'
+        '  "commandline" "/proton %verb%"\n'
+        '  "require_tool_appid" "4183110"\n'
+        '  "use_sessions" "1"\n'
+        '  "compatmanager_layer_name" "proton"\n'
+        "}\n"
+    )
+    return proton_tree

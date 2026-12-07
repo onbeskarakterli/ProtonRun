@@ -54,7 +54,7 @@ def write_umu(tmp_path: Path) -> Path:
 def test_umu_workflow_uses_saved_profile_and_sanitized_logs(
     local_host: Locations,
     tmp_path: Path,
-    proton_tree: Path,
+    ge_proton_11_17: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     write_umu(tmp_path)
@@ -71,7 +71,9 @@ def test_umu_workflow_uses_saved_profile_and_sanitized_logs(
             ),
         )
     )
-    Configuration(local_host.settings).save(ApplicationSettings(proton_search_paths=(tmp_path,)))
+    Configuration(local_host.settings).save(
+        ApplicationSettings(proton_search_paths=(ge_proton_11_17.parent,))
+    )
     args = ["launch", "--raw-log", str(game), "--", "passed with spaces", "", ";"]
     assert entry(monkeypatch, args) == 0
     (diagnostic,) = local_host.logs.glob("*.json")
@@ -127,13 +129,13 @@ def test_direct_workflow_propagates_exit_without_recording_success(
 def test_inspection_does_not_create_new_prefix_or_runtime_state(
     local_host: Locations,
     tmp_path: Path,
-    proton_tree: Path,
+    ge_proton_11_17: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     game = tmp_path / "inspect.exe"
     game.touch()
-    args = ["launch", "--inspect", "--proton", str(proton_tree), "--isolated", str(game)]
+    args = ["launch", "--inspect", "--proton", str(ge_proton_11_17), "--isolated", str(game)]
     assert entry(monkeypatch, args) == 0
     assert "Prefix layout: missing; ownership: unverified" in capsys.readouterr().out
     assert not local_host.state.exists()
