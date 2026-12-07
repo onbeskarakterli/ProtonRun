@@ -4,6 +4,7 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
+from errno import EACCES
 from fcntl import LOCK_EX, flock
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,16 +14,40 @@ class CommitUncertain(OSError):
     """The replacement is visible, but syncing its directory failed."""
 
 
+class UnsafeStorage(PermissionError):
+    """Existing storage fails the ownership or permissions policy."""
+
+
+def require_owned(path: Path, info: os.stat_result, disallowed_mode: int) -> None:
+    if info.st_uid != os.geteuid():
+        raise UnsafeStorage(EACCES, "Storage must be owned by the effective user", path)
+    if info.st_mode & disallowed_mode:
+        raise UnsafeStorage(EACCES, "Storage permissions are unsafe", path)
+
+
+def check_parent(path: Path) -> None:
+    info = path.parent.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise UnsafeStorage(EACCES, "Storage parent must be a real directory", path.parent)
+    require_owned(path.parent, info, 0o022)
+
+
 def open_regular(path: Path, flags: int) -> int:
     descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    if stat.S_ISREG(os.fstat(descriptor).st_mode):
-        return descriptor
-    os.close(descriptor)
-    raise OSError("Storage path must be a regular file")
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError("Storage path must be a regular file")
+        require_owned(path, info, 0o7177)
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
 
 
 def read_file(path: Path) -> bytes | None:
     try:
+        check_parent(path)
         descriptor = open_regular(path, os.O_RDONLY)
     except FileNotFoundError:
         return None
@@ -33,6 +58,7 @@ def read_file(path: Path) -> bytes | None:
 @contextmanager
 def locked(path: Path) -> Iterator[None]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    check_parent(path)
     descriptor = open_regular(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR)
     try:
         flock(descriptor, LOCK_EX)

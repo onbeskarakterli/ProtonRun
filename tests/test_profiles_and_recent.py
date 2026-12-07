@@ -142,6 +142,7 @@ def test_history_rejects_duplicate_records_without_silent_repair(tmp_path: Path)
     game = str(tmp_path / "game.exe")
     entry = {"path": game, "selected_path": game}
     path.write_text(json.dumps({"schema_version": 1, "data": {"entries": [entry, entry]}}))
+    path.chmod(0o600)
     recent = Recent(path)
     with pytest.raises(StorageError, match="Duplicate executable"):
         recent.clear()
@@ -156,6 +157,7 @@ def test_collection_documents_migrate_and_recover(
     path = tmp_path / "collection.json"
     legacy = b'{"schema_version":0}'
     path.write_bytes(legacy)
+    path.chmod(0o600)
     collection = kind(path)
     collection.migrate()
     assert json.loads(path.read_bytes())["schema_version"] == 1
@@ -174,8 +176,36 @@ def test_profile_identity_mismatch_does_not_replace_record(tmp_path: Path) -> No
         }
     }
     path.write_text(json.dumps({"schema_version": 1, "data": data}))
+    path.chmod(0o600)
     profiles = Profiles(path)
     executable = Executable.identify(Path(game))
     with pytest.raises(StorageError, match="identity"):
         profiles.remove(executable)
     assert json.loads(path.read_bytes())["data"] == data
+
+
+def test_profile_edits_use_latest_record_and_cannot_change_identity(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    path = tmp_path / "profiles.json"
+    game = Executable.identify(tmp_path / "game.exe")
+    other = Executable.identify(tmp_path / "other.exe")
+    first, second = Profiles(path), Profiles(path)
+    first.save(Profile(game))
+    assert first.load(game) == second.load(game)
+
+    def set_arguments(current: Profile | None) -> Profile:
+        assert current is not None
+        return replace(current, options=replace(current.options, arguments=("new",)))
+
+    def set_backend(current: Profile | None) -> Profile:
+        assert current is not None
+        return replace(current, options=replace(current.options, backend=Backend.DIRECT))
+
+    first.update(game, set_arguments)
+    second.update(game, set_backend)
+    expected = Profile(game, LaunchOptions(arguments=("new",), backend=Backend.DIRECT))
+    assert first.load(game) == expected
+    with pytest.raises(StorageError, match="different executable"):
+        first.update(game, lambda _current: Profile(other))
+    assert second.load(game) == expected

@@ -152,3 +152,44 @@ def test_existing_shared_prefix_can_be_selected_without_adoption(tmp_path: Path)
     assert choice.resolve(tmp_path / "managed", exe) == paths
     assert save.read_bytes() == b"save"
     assert not (tmp_path / "managed").exists()
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_executable_resolution_does_not_hide_permission_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback: bool
+) -> None:
+    candidate = tmp_path / "blocked.exe"
+    permission = PermissionError("fixture denies access")
+    original_lstat = Path.lstat
+
+    def fake_resolve(path: Path, strict: bool = False) -> Path:
+        assert path == candidate and strict
+        if fallback:
+            raise FileNotFoundError
+        raise permission
+
+    def fake_lstat(path: Path) -> object:
+        if path == candidate:
+            raise permission
+        return original_lstat(path)
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+    monkeypatch.setattr(Path, "lstat", fake_lstat)
+    with pytest.raises(PermissionError) as error:
+        Executable.identify(candidate)
+    assert error.value is permission
+
+
+def test_fallback_normalizes_loop_discovered_after_strict_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candidate = tmp_path / "changed.exe"
+    candidate.symlink_to(candidate)
+
+    def fake_resolve(path: Path, strict: bool = False) -> Path:
+        assert path == candidate and strict
+        raise FileNotFoundError
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+    with pytest.raises(ValueError, match="symbolic links"):
+        Executable.identify(candidate)

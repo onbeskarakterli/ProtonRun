@@ -64,14 +64,18 @@ def decode(raw: bytes) -> tuple[int, Document]:
     return schema, object_value(body.get("data"), "data")
 
 
-def encode(value: Document) -> bytes:
-    contents = json.dumps(
-        {"schema_version": SCHEMA_VERSION, "data": value},
-        ensure_ascii=False,
-        allow_nan=False,
-        indent=2,
-    )
-    return (contents + "\n").encode("utf-8")
+def encode(value: Document, validate: Callable[[Document], object]) -> bytes:
+    validate(value)
+    try:
+        contents = json.dumps(
+            {"schema_version": SCHEMA_VERSION, "data": value},
+            ensure_ascii=False,
+            allow_nan=False,
+            indent=2,
+        )
+        return (contents + "\n").encode("utf-8")
+    except (TypeError, ValueError):
+        raise StorageError("Document cannot be encoded as UTF-8 JSON") from None
 
 
 class JsonStore:
@@ -88,11 +92,13 @@ class JsonStore:
         raw = read_file(self.path)
         return {} if raw is None else decode(raw)[1]
 
-    def update(self, transform: Callable[[Document], Document]) -> None:
+    def update(
+        self, transform: Callable[[Document], Document], validate: Callable[[Document], object]
+    ) -> None:
         with locked(self.path):
             raw = read_file(self.path)
             schema, current = (SCHEMA_VERSION, {}) if raw is None else decode(raw)
-            updated = encode(transform(current))
+            updated = encode(transform(current), validate)
             if schema == 0 and raw is not None:
                 self.preserve_legacy(raw)
             if updated != raw:
@@ -104,10 +110,12 @@ class JsonStore:
             if raw is None:
                 return
             schema, payload = decode(raw)
-            validate(payload)
             if schema == 0:
+                updated = encode(payload, validate)
                 self.preserve_legacy(raw)
-                replace_file(self.path, encode(payload))
+                replace_file(self.path, updated)
+            else:
+                validate(payload)
 
     def preserve_legacy(self, raw: bytes) -> None:
         saved = read_file(self.backup)
@@ -127,12 +135,12 @@ class JsonStore:
             schema, payload = decode(saved)
             if schema != 0:
                 raise StorageError("Recovery backup does not have the legacy schema")
-            validate(payload)
+            updated = encode(payload, validate)
             # Preserve the damaged current bytes alongside the restored document.
             damaged = read_file(self.path)
             if damaged is not None:
                 self.preserve_damaged(damaged)
-            replace_file(self.path, encode(payload))
+            replace_file(self.path, updated)
 
     def current_valid(self, validate: Callable[[Document], object]) -> bool:
         raw = read_file(self.path)

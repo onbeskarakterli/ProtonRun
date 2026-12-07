@@ -1,5 +1,6 @@
 """Application defaults persisted independently of per-executable state."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from protonrun.core.settings import ApplicationSettings
@@ -15,11 +16,16 @@ class Configuration:
         return load_settings(self.store.read())
 
     def save(self, settings: ApplicationSettings) -> None:
-        def update(body: Document) -> Document:
-            load_settings(body)
-            return dump_settings(settings)
+        """Intentionally replace the entire settings document."""
+        self.update(lambda _current: settings)
 
-        self.store.update(update)
+    def update(self, transform: Callable[[ApplicationSettings], ApplicationSettings]) -> None:
+        """Apply an edit to the latest settings while holding the document lock."""
+
+        def edit(body: Document) -> Document:
+            return dump_settings(transform(load_settings(body)))
+
+        self.store.update(edit, load_settings)
 
     def migrate(self) -> None:
         self.store.migrate(load_settings)

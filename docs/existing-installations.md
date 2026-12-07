@@ -44,3 +44,8 @@ must coexist. Let users opt in to switching their shell workflow. Preserve
 argument boundaries and working directory semantics, and validate existing
 wrapper flags against representative invocations before claiming compatibility.
 The existing script's contents and CLI contract are pending maintainer review.
+
+Phase 2 stores prefix selections as requests. Existing directories remain
+unverified until a filesystem ownership check establishes their status.
+See [prefix policy](storage-and-profiles.md#prefix-policy) for the separation
+between requested ownership, verified evidence, and adoption authorization.

@@ -52,3 +52,33 @@ class PrefixPolicy:
             identity = sha256(fsencode(executable.path)).hexdigest()
             root = managed_root / "isolated" / identity
         return PrefixPaths(root, root / "pfx")
+
+
+class ObservedPrefixOwner(StrEnum):
+    MANAGED = "managed"
+    EXTERNAL = "external"
+
+
+@dataclass(frozen=True)
+class VerifiedPrefixOwnership:
+    """Path-bound result supplied by a future filesystem ownership verifier."""
+
+    paths: PrefixPaths
+    owner: ObservedPrefixOwner
+
+    def covers_managed(self, paths: PrefixPaths) -> bool:
+        return (
+            paths != PrefixPaths()
+            and self.paths == paths
+            and self.owner is ObservedPrefixOwner.MANAGED
+        )
+
+
+@dataclass(frozen=True)
+class PrefixAdoptionAuthorization:
+    """Explicit approval to request adoption of these exact locations."""
+
+    paths: PrefixPaths
+
+    def covers(self, paths: PrefixPaths) -> bool:
+        return paths != PrefixPaths() and self.paths == paths

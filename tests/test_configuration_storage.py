@@ -63,6 +63,7 @@ def test_invalid_config_cannot_be_loaded_or_overwritten(
 ) -> None:
     destination = tmp_path / "settings.json"
     destination.write_bytes(payload)
+    destination.chmod(0o600)
     config = Configuration(destination)
     with pytest.raises(ValueError, match=message) as error:
         config.load()
@@ -76,6 +77,7 @@ def test_future_schema_cannot_be_replaced_or_recovered(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     raw = b'{"schema_version":42,"data":{}}'
     path.write_bytes(raw)
+    path.chmod(0o600)
     config = Configuration(path)
     with pytest.raises(UnsupportedSchema, match="42"):
         config.load()
@@ -127,6 +129,7 @@ def test_migration_with_recovery_keeps_legacy_and_damaged_copies(tmp_path: Path)
     backup = tmp_path / "settings.json.v0.bak"
     legacy = b'{"schema_version":0,"defaults":{"capture_logs":false}}'
     path.write_bytes(legacy)
+    path.chmod(0o600)
     config = Configuration(path)
     assert not config.load().defaults.capture_logs
     assert not backup.exists()
@@ -137,6 +140,7 @@ def test_migration_with_recovery_keeps_legacy_and_damaged_copies(tmp_path: Path)
     with pytest.raises(StorageError, match="document is valid"):
         config.recover()
     path.write_bytes(b"damaged")
+    path.chmod(0o600)
     config.recover()
     assert not config.load().defaults.capture_logs
     assert (tmp_path / "settings.json.damaged").read_bytes() == b"damaged"
@@ -147,8 +151,10 @@ def test_migration_does_not_overwrite_conflicting_backup(tmp_path: Path) -> None
     path = tmp_path / "settings.json"
     legacy = b'{"schema_version":0}'
     path.write_bytes(legacy)
+    path.chmod(0o600)
     backup = tmp_path / "settings.json.v0.bak"
     backup.write_bytes(b"other")
+    backup.chmod(0o600)
     with pytest.raises(StorageError, match="different contents"):
         Configuration(path).migrate()
     assert path.read_bytes() == legacy
@@ -163,6 +169,7 @@ def test_failed_migration_can_retry_with_preserved_backup(
     path = tmp_path / "settings.json"
     legacy = b'{"schema_version":0}'
     path.write_bytes(legacy)
+    path.chmod(0o600)
     config = Configuration(path)
 
     def fail_primary(file: Path, data: bytes) -> None:
@@ -196,13 +203,16 @@ def test_recovery_requires_valid_legacy_backup_and_keeps_damaged_file(tmp_path: 
     path = tmp_path / "settings.json"
     backup = tmp_path / "settings.json.v0.bak"
     path.write_bytes(b"damaged")
+    path.chmod(0o600)
     config = Configuration(path)
     with pytest.raises(StorageError, match="backup is missing"):
         config.recover()
     backup.write_bytes(b'{"schema_version":1,"data":{}}')
+    backup.chmod(0o600)
     with pytest.raises(StorageError, match="legacy schema"):
         config.recover()
     backup.write_bytes(b'{"schema_version":0,"defaults":{"arguments":123}}')
+    backup.chmod(0o600)
     with pytest.raises(StorageError, match="list"):
         config.recover()
     assert path.read_bytes() == b"damaged"
@@ -211,9 +221,13 @@ def test_recovery_requires_valid_legacy_backup_and_keeps_damaged_file(tmp_path: 
 def test_recovery_preserves_conflicting_damaged_copy(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     path.write_bytes(b"damaged")
-    (tmp_path / "settings.json.v0.bak").write_bytes(b'{"schema_version":0}')
+    path.chmod(0o600)
+    backup = tmp_path / "settings.json.v0.bak"
+    backup.write_bytes(b'{"schema_version":0}')
+    backup.chmod(0o600)
     preserved = tmp_path / "settings.json.damaged"
     preserved.write_bytes(b"previous")
+    preserved.chmod(0o600)
     with pytest.raises(StorageError, match="Recovery copy already exists"):
         Configuration(path).recover()
     assert path.read_bytes() == b"damaged"

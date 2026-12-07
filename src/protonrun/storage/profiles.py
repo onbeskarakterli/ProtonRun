@@ -1,5 +1,6 @@
 """Load and update independent profiles by canonical executable path."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from protonrun.core.executables import Executable
@@ -48,12 +49,23 @@ class Profiles:
         return decode_profiles(self.store.read()).get(executable.path)
 
     def save(self, profile: Profile) -> None:
-        def update(body: Document) -> Document:
+        """Intentionally replace this executable's complete profile."""
+        self.update(profile.executable, lambda _current: profile)
+
+    def update(
+        self, executable: Executable, transform: Callable[[Profile | None], Profile]
+    ) -> None:
+        """Apply an edit to the latest profile while holding the document lock."""
+
+        def edit(body: Document) -> Document:
             profiles = decode_profiles(body)
-            profiles[profile.executable.path] = profile
+            profile = transform(profiles.get(executable.path))
+            if profile.executable != executable:
+                raise StorageError("Updated profile belongs to a different executable")
+            profiles[executable.path] = profile
             return encode_profiles(profiles)
 
-        self.store.update(update)
+        self.store.update(edit, decode_profiles)
 
     def reset(self, executable: Executable) -> None:
         self.save(Profile(executable))
@@ -64,7 +76,7 @@ class Profiles:
             profiles.pop(executable.path, None)
             return encode_profiles(profiles)
 
-        self.store.update(update)
+        self.store.update(update, decode_profiles)
 
     def migrate(self) -> None:
         self.store.migrate(decode_profiles)

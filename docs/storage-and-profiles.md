@@ -65,7 +65,9 @@ Resolve a selection against the caller's base directory or the current
 working directory. Resolve symbolic links for identity and preserve the
 absolute selected spelling for display. Missing paths retain a canonical
 identity from the resolvable components, so a dangling link can still
-refer to the old target. Symlink loops are rejected. Hard links with
+refer to the old target. Symlink loops are rejected consistently across
+supported Python versions. Permission and other filesystem errors propagate,
+including if they arise while resolving a missing path. Hard links with
 different paths remain distinct. A renamed or relocated file has a new
 identity. The old profile stays available by its original path and reports
 the executable as missing. This enables user-directed recovery without
@@ -96,15 +98,26 @@ removal and clearing.
 
 ## Prefix policy
 
-The default is a managed shared prefix at
+The default request is a managed shared prefix at
 `$XDG_DATA_HOME/protonrun/prefixes/shared` with the Wine prefix in
 `pfx/`. Isolated policies derive a stable directory below
 `prefixes/isolated/` from the canonical executable path. Custom and
 external policies require an explicit compatibility root, Wine prefix,
 or both. Shared policies can also select explicit locations. An external
-selection records ownership and location without adopting or changing the
-prefix. Translating these paths into backend-specific environment settings
-belongs to the execution phase.
+selection records requested ownership and location without adopting or
+changing the prefix. The stored `owner` is a request. Resolving a policy
+only produces `PrefixPaths`, even when the path already exists under
+ProtonRun's managed directory.
+
+Treat an existing location as unverified until a filesystem verifier
+supplies `VerifiedPrefixOwnership` for the exact paths. The verifier must
+check ProtonRun's ownership records and the current filesystem identity
+under the operation lock. Requested ownership and directory placement
+cannot supply that evidence. `PrefixAdoptionAuthorization` represents
+explicit user approval tied to the exact locations. It permits considering
+adoption, and verified ownership requires a separate successful operation.
+These contracts leave adoption, migration, deletion, and backend translation
+to a later phase.
 
 ## Writes, migration, and recovery
 
@@ -112,11 +125,30 @@ Writers take an advisory Linux file lock per document across the full
 read, validation, and update. They write a private temporary file in the
 same directory, sync it, replace the destination atomically, and sync
 the parent directory. Readers see a complete old or new snapshot.
-New documents, locks, and backups use owner-only permissions. Existing
-directories retain their permissions. The storage layer rejects final
-symlink and non-regular file targets. Use a user-controlled XDG root on a
-filesystem with working locks and atomic rename. Cooperating processes use
-the same document path. Programs that ignore the lock can cause conflicts.
+New documents, locks, and backups use owner-only read and write permissions.
+When opened, existing documents, lock files, migration backups, and damaged
+copies must be regular files owned by the effective user with no access for
+group or others, execute bits, or special mode bits. Unsafe files raise a
+permission error and retain their original bytes, ownership, and mode.
+An operator can review and repair the named storage paths explicitly.
+ProtonRun does not perform that repair. Final document and parent-directory
+symlinks are rejected. The immediate storage directory must be owned by the
+effective user and must not be writable by group or others. Ancestors above
+that directory are assumed trustworthy. Use a user-controlled XDG root on a
+filesystem with working locks and atomic rename.
+
+Use `Configuration.update` or `Profiles.update` for a partial edit. The
+callback receives the latest settings or profile while the lock is held.
+It should change only the intended fields and can reject a same-field
+conflict by comparing against the earlier value. Keep callbacks short and
+avoid re-entering the same document. `save` intentionally replaces all
+settings or the complete selected profile. Passing a stale snapshot to
+`save` discards later edits to that document or record by design.
+Cooperating processes must use the same document path and lock.
+
+The storage layer validates both the existing document and each candidate
+with the same schema and domain codecs. Validation failures preserve the
+previous document.
 
 Schema 0 is the flat form of the same payload with a top-level
 `schema_version` of 0. Reads validate it without writing. Explicit

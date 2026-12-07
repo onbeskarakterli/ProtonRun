@@ -36,21 +36,21 @@ class Recent:
             remaining = tuple(entry for entry in decode_recent(body) if entry != executable)
             return encode_recent((executable, *remaining))
 
-        self.store.update(update)
+        self.store.update(update, decode_recent)
 
     def remove(self, executable: Executable) -> None:
         def update(body: Document) -> Document:
             entries = tuple(entry for entry in decode_recent(body) if entry != executable)
             return encode_recent(entries)
 
-        self.store.update(update)
+        self.store.update(update, decode_recent)
 
     def clear(self) -> None:
         def update(body: Document) -> Document:
             decode_recent(body)
             return encode_recent(())
 
-        self.store.update(update)
+        self.store.update(update, decode_recent)
 
     def migrate(self) -> None:
         self.store.migrate(decode_recent)
