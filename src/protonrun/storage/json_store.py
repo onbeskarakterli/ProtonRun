@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypeAlias
 
-from protonrun.storage.atomic import locked, read_file, replace_file
+from protonrun.infrastructure.files import locked, read_file, replace_file
 
 Document: TypeAlias = dict[str, object]
 SCHEMA_VERSION = 1

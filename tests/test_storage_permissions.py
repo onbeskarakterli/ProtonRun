@@ -4,7 +4,7 @@ import pytest
 
 from protonrun.core.executables import Executable
 from protonrun.core.settings import ApplicationSettings, Profile
-from protonrun.storage.atomic import UnsafeStorage
+from protonrun.infrastructure.files import UnsafeStorage
 from protonrun.storage.configuration import Configuration
 from protonrun.storage.profiles import Profiles
 from protonrun.storage.recent import Recent
@@ -62,7 +62,7 @@ def test_storage_rejects_unowned_files(tmp_path: Path, monkeypatch: pytest.Monke
     metadata = tmp_path.stat()
     from types import SimpleNamespace
 
-    monkeypatch.setattr("protonrun.storage.atomic.os.geteuid", lambda: owner + 1)
+    monkeypatch.setattr("protonrun.infrastructure.files.os.geteuid", lambda: owner + 1)
     original_lstat = Path.lstat
 
     def fake_lstat(candidate: Path) -> object:

@@ -5,8 +5,8 @@ executables with Proton. It will provide a native graphical interface and a
 command-line interface with a shared set of launch settings.
 
 The repository contains the product specification, portable quality checks,
-and Python APIs for settings, profiles, and recent applications. Launcher
-functionality is under development.
+and a development launch command for installed Proton builds. The graphical
+launcher and final command-line interface are under development.
 
 ## Installation
 
@@ -42,9 +42,9 @@ ProtonRun will remember launch settings by executable path and restore them
 automatically. You will be able to reset a profile to defaults. A shared prefix
 will be the default, with custom and isolated prefixes available when needed.
 
-The current Python package exposes a version check only. In the development
-environment, run `.venv/bin/protonrun --version`. See the
-[development setup](docs/development.md#setup).
+Use `.venv/bin/protonrun --version` in the development environment. The
+[development launch guide](docs/development-launch.md) covers testing installed
+UMU and direct Proton. Real Windows application validation is pending.
 
 ## Features
 

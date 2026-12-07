@@ -91,6 +91,11 @@ def validate_launch_fields(
 @dataclass(frozen=True)
 class ApplicationSettings:
     defaults: LaunchSettings = LaunchSettings()
+    proton_search_paths: tuple[Path, ...] = ()
+
+    def __post_init__(self) -> None:
+        for path in self.proton_search_paths:
+            validate_absolute(path)
 
 
 @dataclass(frozen=True)

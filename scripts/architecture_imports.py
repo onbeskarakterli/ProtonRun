@@ -8,7 +8,7 @@ from importlib.util import resolve_name
 from scripts.dynamic_imports import Import, checked_dynamic_imports
 
 APP = "protonrun"
-ADAPTERS = {"launch", "storage", "proton", "graphics", "modifications"}
+ADAPTERS = {"launch", "storage", "proton", "prefixes", "graphics", "modifications"}
 GRAPHICAL = {"gi", "gtk", "gtk4", "libadwaita", "pygobject", "gi_repository", "adw"}
 POLICIES = {
     "": set(),
@@ -17,6 +17,10 @@ POLICIES = {
     "gui": ADAPTERS | {"core", "gui"},
     "desktop": ADAPTERS | {"core", "desktop"},
     **{adapter: {"core", adapter} for adapter in ADAPTERS},
+    "infrastructure": {"infrastructure"},
+    "launch": {"core", "launch", "infrastructure"},
+    "prefixes": {"core", "prefixes", "infrastructure"},
+    "storage": {"core", "storage", "infrastructure"},
 }
 
 

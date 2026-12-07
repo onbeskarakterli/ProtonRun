@@ -100,7 +100,7 @@ def test_failed_atomic_replace_preserves_previous_file(
         raise OSError("replacement failed")
 
     with monkeypatch.context() as patch:
-        patch.setattr("protonrun.storage.atomic.os.replace", fail)
+        patch.setattr("protonrun.infrastructure.files.os.replace", fail)
         with pytest.raises(OSError, match="replacement failed"):
             config.save(ApplicationSettings(LaunchSettings(capture_logs=False)))
     assert path.read_bytes() == before
@@ -118,7 +118,7 @@ def test_directory_sync_failure_reports_visible_commit(
     def fail(_directory: Path) -> None:
         raise OSError("sync failed")
 
-    monkeypatch.setattr("protonrun.storage.atomic.sync_directory", fail)
+    monkeypatch.setattr("protonrun.infrastructure.files.sync_directory", fail)
     with pytest.raises(OSError, match="Replacement published"):
         config.save(ApplicationSettings(LaunchSettings(capture_logs=False)))
     assert not config.load().defaults.capture_logs
@@ -164,7 +164,7 @@ def test_migration_does_not_overwrite_conflicting_backup(tmp_path: Path) -> None
 def test_failed_migration_can_retry_with_preserved_backup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from protonrun.storage.atomic import replace_file
+    from protonrun.infrastructure.files import replace_file
 
     path = tmp_path / "settings.json"
     legacy = b'{"schema_version":0}'

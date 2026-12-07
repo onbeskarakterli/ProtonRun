@@ -149,14 +149,20 @@ def path_string(path: Path | None) -> str | None:
 
 
 def load_settings(body: Document) -> ApplicationSettings:
-    check_fields(body, {"defaults"}, "Settings")
+    check_fields(body, {"defaults", "proton_search_paths"}, "Settings")
     options = load_options(body.get("defaults", {}))
-    return ApplicationSettings(apply_options(ApplicationSettings().defaults, options))
+    search = body.get("proton_search_paths", [])
+    if not isinstance(search, list):
+        raise StorageError("proton_search_paths must be a list of absolute paths")
+    return ApplicationSettings(
+        apply_options(ApplicationSettings().defaults, options),
+        tuple(path_value(path, "Proton search path") for path in search),
+    )
 
 
 def dump_settings(settings: ApplicationSettings) -> Document:
     defaults = settings.defaults
-    return {
+    result: Document = {
         "defaults": dump_options(
             LaunchOptions(
                 backend=defaults.backend,
@@ -167,8 +173,11 @@ def dump_settings(settings: ApplicationSettings) -> Document:
                 environment=defaults.environment,
                 capture_logs=defaults.capture_logs,
             )
-        )
+        ),
     }
+    if settings.proton_search_paths:
+        result["proton_search_paths"] = [str(path) for path in settings.proton_search_paths]
+    return result
 
 
 def load_executable(value: object) -> Executable:

@@ -3,8 +3,8 @@
 Phase 2 provides typed Python APIs for settings, profiles, recent applications,
 and prefix policy. Callers create `Locations`, then pass its document paths to
 `Configuration`, `Profiles`, and `Recent`. The current executable command
-continues to expose version and help. Launch execution, a graphical interface,
-and interactive profile commands are pending.
+exposes version, help, and a [development launch workflow](development-launch.md).
+A graphical interface and interactive profile commands are pending.
 
 ## Directory layout
 
@@ -35,7 +35,7 @@ A missing file loads as empty storage and leaves the filesystem untouched.
 
 | File | Payload |
 |---|---|
-| `settings.json` | `defaults` is a launch options object, applied to factory defaults. |
+| `settings.json` | `defaults` is a launch options object applied to factory defaults. Optional `proton_search_paths` lists extra absolute discovery roots. |
 | `profiles.json` | `profiles` maps canonical absolute executable paths to records containing `executable` and `options`. The key must match `executable.path`. |
 | `recent.json` | `entries` lists unique executable records, newest first. |
 
@@ -109,15 +109,13 @@ changing the prefix. The stored `owner` is a request. Resolving a policy
 only produces `PrefixPaths`, even when the path already exists under
 ProtonRun's managed directory.
 
-Treat an existing location as unverified until a filesystem verifier
-supplies `VerifiedPrefixOwnership` for the exact paths. The verifier must
-check ProtonRun's ownership records and the current filesystem identity
-under the operation lock. Requested ownership and directory placement
-cannot supply that evidence. `PrefixAdoptionAuthorization` represents
-explicit user approval tied to the exact locations. It permits considering
-adoption, and verified ownership requires a separate successful operation.
-These contracts leave adoption, migration, deletion, and backend translation
-to a later phase.
+Treat an existing location as unverified until the filesystem ownership
+checks match its current paths, identities, marker, and authenticated
+record. `PrefixAdoptionAuthorization` is the domain contract for explicit
+approval tied to specific locations. The development launcher scopes
+approval tokens further to an operation and observed state. See
+[ownership, compatibility, and leases](development-launch.md#ownership-compatibility-and-leases)
+for the implemented workflow and its limits.
 
 ## Writes, migration, and recovery
 

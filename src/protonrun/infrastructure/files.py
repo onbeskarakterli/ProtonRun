@@ -5,7 +5,7 @@ import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from errno import EACCES
-from fcntl import LOCK_EX, flock
+from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -56,13 +56,13 @@ def read_file(path: Path) -> bytes | None:
 
 
 @contextmanager
-def locked(path: Path) -> Iterator[None]:
+def locked(path: Path, *, blocking: bool = True) -> Iterator[int]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     check_parent(path)
     descriptor = open_regular(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR)
     try:
-        flock(descriptor, LOCK_EX)
-        yield
+        flock(descriptor, LOCK_EX if blocking else LOCK_EX | LOCK_NB)
+        yield descriptor
     finally:
         os.close(descriptor)
 

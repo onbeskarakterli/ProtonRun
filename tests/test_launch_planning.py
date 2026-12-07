@@ -1,0 +1,104 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from protonrun.core.executables import Executable
+from protonrun.core.prefixes import PrefixPaths
+from protonrun.core.settings import Backend, Environment, LaunchSettings
+from protonrun.launch import direct, umu
+from protonrun.proton.discovery import validate_installation
+
+
+def test_umu_command_keeps_arguments_and_overrides_without_inheriting_runtime_paths(
+    tmp_path: Path, proton_tree: Path
+) -> None:
+    umu_run = tmp_path / "umu-run"
+    umu_run.touch(mode=0o700)
+    game = Executable.identify(tmp_path / "game with spaces.exe")
+    paths = PrefixPaths(tmp_path / "compat", tmp_path / "compat/pfx")
+    settings = LaunchSettings(
+        arguments=("two words", "", ";$literal"),
+        working_directory=tmp_path / "cwd",
+        environment=Environment((("TEST", "two words"),)),
+    )
+    command = umu.plan(
+        game,
+        settings,
+        validate_installation(proton_tree),
+        paths,
+        {
+            "PATH": str(tmp_path),
+            "TEST": "inherited",
+            "WINEPREFIX": "/unrelated",
+            "UMU_NO_PROTON": "1",
+            "PROTONPATH": "/old",
+            "HOME": str(tmp_path),
+        },
+    )
+    assert command.arguments == (str(umu_run), str(game.path), "two words", "", ";$literal")
+    assert command.directory == settings.working_directory
+    assert command.environment["WINEPREFIX"] == str(paths.compatibility_root)
+    assert command.environment["PROTONPATH"] == str(proton_tree)
+    assert command.environment["TEST"] == "two words"
+    assert "UMU_NO_PROTON" not in command.environment
+
+
+def test_missing_umu_is_actionable(tmp_path: Path, proton_tree: Path) -> None:
+    with pytest.raises(ValueError, match="umu-run is unavailable"):
+        umu.plan(
+            Executable.identify(tmp_path / "game"),
+            LaunchSettings(),
+            validate_installation(proton_tree),
+            PrefixPaths(tmp_path),
+            {"PATH": str(tmp_path)},
+        )
+
+
+def test_direct_requires_existing_client_and_maps_data_root(
+    tmp_path: Path, proton_tree: Path
+) -> None:
+    exe = Executable.identify(tmp_path / "app.exe")
+    settings = LaunchSettings(backend=Backend.DIRECT, arguments=("a b", ""))
+    install = validate_installation(proton_tree)
+    paths = PrefixPaths(tmp_path / "compat", tmp_path / "compat/pfx")
+    with pytest.raises(ValueError, match="real Steam client"):
+        direct.plan(exe, settings, install, paths, {"PATH": os.defpath}, None)
+    client = tmp_path / "steam"
+    client.mkdir()
+    (client / "steam.sh").touch()
+    plan = direct.plan(exe, settings, install, paths, {"PATH": os.defpath}, client)
+    assert plan.arguments == (
+        str(install.executable),
+        "waitforexitandrun",
+        str(exe.path),
+        "a b",
+        "",
+    )
+    assert plan.environment["STEAM_COMPAT_CLIENT_INSTALL_PATH"] == str(client)
+    assert plan.environment["STEAM_COMPAT_DATA_PATH"] == str(paths.compatibility_root)
+    assert plan.directory == exe.path.parent
+    assert "WINEPREFIX" not in plan.environment
+    with pytest.raises(ValueError, match="real Steam client|python3"):
+        direct.plan(exe, settings, install, paths, {"PATH": str(tmp_path)}, client)
+    with pytest.raises(ValueError, match="nested"):
+        direct.plan(
+            exe, settings, install, PrefixPaths(tmp_path, tmp_path), {"PATH": os.defpath}, client
+        )
+
+
+def test_protected_variables_rejected_without_leaking_value(
+    tmp_path: Path, proton_tree: Path
+) -> None:
+    launcher = tmp_path / "umu-run"
+    launcher.touch(mode=0o700)
+    settings = LaunchSettings(environment=Environment((("PROTONPATH", "literal secret"),)))
+    with pytest.raises(ValueError, match="PROTONPATH") as error:
+        umu.plan(
+            Executable.identify(tmp_path / "game"),
+            settings,
+            validate_installation(proton_tree),
+            PrefixPaths(tmp_path),
+            {"PATH": str(tmp_path)},
+        )
+    assert "literal secret" not in str(error.value)

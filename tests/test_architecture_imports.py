@@ -184,3 +184,15 @@ def test_independent_entry_points_can_inject_adapters() -> None:
 def test_unresolved_import_forms_fail_closed(source: str, message: str) -> None:
     issues = check({"testpkg.module": source, "testpkg.other": "pass"})
     assert message in issues[0]
+
+
+def test_prefix_and_launch_can_use_infrastructure_but_not_storage_adapter() -> None:
+    modules = {
+        "protonrun.prefixes.session": "import protonrun.infrastructure.files",
+        "protonrun.infrastructure.files": "pass",
+        "protonrun.launch.diagnostics": "import protonrun.infrastructure.files",
+        "protonrun.storage.json_store": "import protonrun.infrastructure.files",
+    }
+    assert check(modules) == []
+    modules["protonrun.launch.diagnostics"] = "import protonrun.storage.json_store"
+    assert any("forbidden dependency" in issue for issue in check(modules))
