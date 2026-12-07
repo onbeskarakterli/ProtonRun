@@ -48,7 +48,11 @@ Architecture fixtures exercise successful and failing cases at every maximum, cy
 
 GitHub Actions runs the same validation on Linux with Python 3.11 and 3.13
 for pushes to `main` or `dev` and for pull requests. The workflow has
-read-only repository permissions. It defines no publication job.
+read-only repository permissions. It defines no publication job. Checkout
+and setup-python use the Node.js 24 runtime and require runner 2.327.1 or
+newer. The workflow uses GitHub-hosted Ubuntu runners, keeps checkout
+credentials disabled, and has no Docker action that needs persisted Git
+credentials. [Checkout v6.0.0](https://github.com/actions/checkout/tree/v6.0.0) · [Setup Python v6.0.0](https://github.com/actions/setup-python/releases/tag/v6.0.0)
 
 Proton, GTK, GPU, desktop, native-package, and About dialog checks require
 implementation and representative systems. External documentation URLs are

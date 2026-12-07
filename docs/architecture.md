@@ -25,7 +25,7 @@ scripts/                        Architecture, documentation, and package validat
 docs/                           Product, engineering, and release documentation
 ```
 
-The current tree contains the version entry point, portable tests, and validation scripts. The remaining layout is proposed. Create modules and directories when their first responsibility is implemented.
+The current tree contains core models, XDG storage, the version entry point, portable tests, and validation scripts. See [settings and profiles](storage-and-profiles.md) for the implemented interfaces. The remaining layout is proposed. Create modules and directories when their first responsibility is implemented.
 
 ## Dependency direction
 

@@ -4,8 +4,9 @@ ProtonRun is a lightweight Linux launcher in development for running Windows
 executables with Proton. It will provide a native graphical interface and a
 command-line interface with a shared set of launch settings.
 
-The repository contains the product specification, engineering standards, and
-portable quality checks. Launcher functionality is under development.
+The repository contains the product specification, portable quality checks,
+and Python APIs for settings, profiles, and recent applications. Launcher
+functionality is under development.
 
 ## Installation
 
@@ -72,6 +73,8 @@ graphics options depend on verified upstream support and hardware capability.
   tests, and quality checks.
 - [Packaging and release](docs/packaging-and-release.md) defines native package
   targets, metadata synchronization, and release validation.
+- [Settings and profiles](docs/storage-and-profiles.md) describes the storage
+  API, settings precedence, and prefix policy.
 - [Existing installations](docs/existing-installations.md) covers Proton discovery,
   prefix adoption, and command coexistence.
 - [Upstream research](docs/upstream-research.md) records checked versions and
