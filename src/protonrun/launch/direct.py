@@ -8,7 +8,7 @@ from protonrun.core.commands import Command
 from protonrun.core.executables import Executable
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
-from protonrun.core.settings import Backend, LaunchSettings
+from protonrun.core.settings import Backend, Environment, LaunchSettings
 from protonrun.launch.environment import compose
 
 
@@ -19,6 +19,8 @@ def plan(
     paths: PrefixPaths,
     host: Mapping[str, str],
     steam_client: Path | None,
+    *,
+    graphics: Environment = Environment(),
 ) -> Command:
     root = paths.compatibility_root
     if (
@@ -48,6 +50,7 @@ def plan(
                 "STEAM_COMPAT_DATA_PATH": str(root),
                 "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_client.resolve(strict=True)),
             },
+            graphics=graphics,
         ),
     )
 

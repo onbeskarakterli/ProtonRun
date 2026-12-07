@@ -52,12 +52,16 @@ preceding layer.
 | `working_directory` | Normalized absolute path or `null` for no explicit directory |
 | `environment` | Object mapping ASCII variable names to string values |
 | `capture_logs` | Boolean |
+| `graphics` | Schema 2 object of sparse [graphics options](development-graphics.md#settings-and-upstream-contracts) |
 
 A prefix object uses `shared`, `custom`, or `isolated` for `mode`,
 and `managed` or `external` for `owner`. Optional
 `compatibility_root` and `wine_prefix` are normalized absolute paths.
-New graphics fields will require a schema revision when provider contracts
-are verified.
+Settings and profiles without graphics load with upstream graphics
+defaults. Reading schema 1 leaves the file untouched. A save containing
+graphics writes schema 2 atomically; later edits preserve that revision.
+Recent history still uses schema 1. The schema 0 backup and recovery
+workflow remains available.
 
 ## Identity and effective settings
 

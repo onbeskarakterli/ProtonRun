@@ -1,0 +1,249 @@
+"""Resolve graphics preferences against observations before a launch."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from protonrun.core.graphics import Capability, GraphicsSettings, State
+from protonrun.core.installations import Installation
+from protonrun.core.settings import Backend, Environment
+from protonrun.graphics.components import Components, components
+from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
+from protonrun.graphics.display import Display, display
+from protonrun.graphics.hardware import Gpu, inventory
+from protonrun.graphics.selection import MESA_DRIVERS, physical_device, selection
+from protonrun.graphics.vulkan import Vulkan, probe
+
+GPU_KEYS = {
+    "DRI_PRIME",
+    "__NV_PRIME_RENDER_OFFLOAD",
+    "__GLX_VENDOR_LIBRARY_NAME",
+    "__VK_LAYER_NV_optimus",
+    "__NV_PRIME_RENDER_OFFLOAD_PROVIDER",
+    "VK_DRIVER_FILES",
+    "VK_ICD_FILENAMES",
+    "VK_ADD_DRIVER_FILES",
+    "MESA_VK_DEVICE_SELECT",
+    "MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE",
+    "DXVK_FILTER_DEVICE_NAME",
+    "VKD3D_FILTER_DEVICE_NAME",
+}
+ALIASES = {
+    "gpu": GPU_KEYS,
+    "dxvk_fps": {"DXVK_FRAME_RATE"},
+    "gamescope": {"MANGOHUD"},
+    "hdr": {
+        "PROTON_USE_HDR",
+        "PROTON_FORCE_HDR",
+        "DXVK_HDR",
+        "DXVK_NO_HDR",
+        "WAYLANDDRV_FORCE_HDR",
+    },
+    "wined3d": {"PROTON_USE_WINED3D11"},
+    "wayland": {"WINE_WAYLAND", "WAYLANDDRV_FORCE_HDR"},
+    "esync": {"WINEESYNC"},
+    "fsync": {"WINEFSYNC"},
+    "ntsync": {"WINENTSYNC"},
+    "gamemode": {"GAMEMODERUNEXEC"},
+    "mangohud": {"MANGOHUD"},
+}
+COMPONENTS = ("mangohud", "gamemode", "gamescope")
+
+
+@dataclass(frozen=True)
+class Host:
+    gpus: tuple[Gpu, ...]
+    vulkan: Vulkan
+    display: Display
+    components: Components
+    ntsync_node: bool = False
+
+
+@dataclass(frozen=True)
+class GraphicsPlan:
+    environment: Environment = Environment()
+    wrappers: tuple[str, ...] = ()
+
+
+def observe(host: Mapping[str, str], *, detailed: bool = False) -> Host:
+    path = host.get("PATH", "")
+    return Host(
+        inventory(),
+        probe(path, detailed=detailed),
+        display(host),
+        components(path, versions=detailed),
+        Path("/dev/ntsync").is_char_device(),
+    )
+
+
+def report(host: Host, installation: Installation, backend: Backend) -> dict[str, Capability]:
+    result = contracts(installation)
+    if host.display.wayland.state != State.SUPPORTED and result["wayland"].state == State.SUPPORTED:
+        result["wayland"] = host.display.wayland
+    if result["hdr"].state == State.SUPPORTED:
+        result["hdr"] = host.display.hdr
+    if host.vulkan.status.state != State.SUPPORTED:
+        for option in COMPONENT_OPTIONS:
+            if result[option].state == State.SUPPORTED:
+                result[option] = host.vulkan.status
+    result["shader_cache"] = mesa_cache_status(host, None)
+    if backend == Backend.UMU:
+        result["gamescope_gamemode"] = Capability(
+            State.UNSUPPORTED, "UMU 1.4.4 clears GameMode preload inside Gamescope"
+        )
+    result.update({name: component_status(host, name) for name in COMPONENTS})
+    result["backend"] = (
+        Capability(State.SUPPORTED, f"Installation advertises {backend.value}")
+        if backend in installation.backends
+        else Capability(State.UNSUPPORTED, f"Installation is incompatible with {backend.value}")
+    )
+    return result
+
+
+def component_status(host: Host, name: str) -> Capability:
+    if getattr(host.components, name) is None:
+        return Capability(State.UNAVAILABLE, f"{name} executable missing from PATH")
+    if name == "gamescope":
+        return gamescope_status(host)
+    if name == "mangohud" and "VK_LAYER_MANGOHUD_overlay" not in host.vulkan.layers:
+        return Capability(State.UNKNOWN, "MangoHud Vulkan layer is unverified")
+    return Capability(State.SUPPORTED, "Host integration entry point detected; launch unverified")
+
+
+def gamescope_status(host: Host) -> Capability:
+    if host.vulkan.status.state != State.SUPPORTED:
+        return host.vulkan.status
+    if host.display.wayland.state != State.SUPPORTED and not host.display.x11_endpoint_indicated:
+        return Capability(State.UNKNOWN, "Gamescope nested display endpoint is unverified")
+    return Capability(State.SUPPORTED, "Nested Gamescope prerequisites observed; launch unverified")
+
+
+def check_conflicts(options: dict[str, str], occupied: set[str], backend: Backend) -> None:
+    if backend == Backend.UMU and options.get("gamescope") == options.get("gamemode") == "on":
+        raise ValueError("UMU clears GameMode preload inside Gamescope")
+    for key in options:
+        conflicting = ALIASES.get(key, set()) & occupied
+        if conflicting:
+            raise ValueError(f"{key} conflicts with environment variable {min(conflicting)}")
+    check_graphics_combination(options)
+
+
+def check_graphics_combination(options: dict[str, str]) -> None:
+    if options.get("gamescope") == "on" and (
+        options.get("wayland") == "on" or options.get("mangohud") == "on" or "gpu" in options
+    ):
+        raise ValueError(
+            "Gamescope with native Wayland, typed GPU selection or MangoHud is unverified"
+        )
+    if options.get("wined3d") == "on" and (
+        options.get("dxvk_hud") in {"fps", "full"}
+        or "dxvk_fps" in options
+        or options.get("hdr") == "experimental"
+    ):
+        raise ValueError("WineD3D conflicts with the DXVK HUD or experimental HDR")
+
+
+def option_status(
+    host: Host,
+    decisions: dict[str, Capability],
+    installation: Installation,
+    options: dict[str, str],
+    key: str,
+    value: str,
+) -> Capability:
+    if key == "shader_cache":
+        return mesa_cache_status(host, options.get("gpu"))
+    if key == "hdr" and value == "experimental":
+        return experimental_hdr(host, installation, options)
+    if value == "off" and key in {"wayland", "hdr"}:
+        return contracts(installation)[key]
+    if value == "off" and key in COMPONENTS:
+        return Capability(State.SUPPORTED, "Integration explicitly disabled")
+    return decisions[key]
+
+
+def resolve(
+    host: Host,
+    installation: Installation,
+    backend: Backend,
+    graphics: GraphicsSettings,
+    occupied: set[str],
+) -> GraphicsPlan:
+    options = {key: value for key, value in graphics.entries if value != "auto"}
+    if not options:
+        return GraphicsPlan()
+    check_conflicts(options, occupied, backend)
+    if (
+        backend == Backend.UMU
+        and host.display.gamescope_session
+        and options.get("gamemode") == "on"
+    ):
+        raise ValueError("UMU clears GameMode preload inside Gamescope")
+    decisions = report(host, installation, backend)
+    require("backend", decisions["backend"])
+    values = {}
+    for key, value in options.items():
+        if key == "gpu":
+            status, variables = selection(value, host.gpus, host.vulkan)
+            require(key, status)
+            values.update(variables)
+        else:
+            require(key, option_status(host, decisions, installation, options, key, value))
+            values.update(environment_option(key, value))
+    if conflicting := values.keys() & occupied:
+        raise ValueError(
+            f"Graphics contribution conflicts with environment variable {min(conflicting)}"
+        )
+    wrappers = wrapper_arguments(host.components, options)
+    return GraphicsPlan(Environment(tuple(values.items())), wrappers)
+
+
+def require(key: str, capability: Capability) -> None:
+    if capability.state != State.SUPPORTED:
+        raise ValueError(f"{key}: {capability.reason} ({capability.state.value})")
+
+
+def environment_option(key: str, value: str) -> dict[str, str]:
+    if key in PROTON_OPTIONS:
+        return {PROTON_OPTIONS[key]: proton_value(key, value)}
+    if key == "shader_cache":
+        return {"MESA_SHADER_CACHE_DISABLE": "true" if value == "off" else "false"}
+    if key == "dxvk_fps":
+        return {"DXVK_CONFIG": f"dxgi.maxFrameRate={value};d3d9.maxFrameRate={value}"}
+    if key == "dxvk_hud":
+        return {"DXVK_HUD": "0" if value == "off" else value}
+    if key == "vkd3d_cache":
+        return {"VKD3D_SHADER_CACHE_PATH": "0"}
+    if key == "mangohud":
+        return {"MANGOHUD": "1" if value == "on" else "0"}
+    return {}
+
+
+def wrapper_arguments(available: Components, options: dict[str, str]) -> tuple[str, ...]:
+    gamescope = (available.gamescope, "--") if options.get("gamescope") == "on" else ()
+    gamemode = (available.gamemode,) if options.get("gamemode") == "on" else ()
+    return tuple(word for word in (*gamescope, *gamemode) if word is not None)
+
+
+def experimental_hdr(host: Host, installation: Installation, options: dict[str, str]) -> Capability:
+    contract = contracts(installation)["hdr"]
+    if contract.state == State.SUPPORTED and (
+        options.get("wayland") != "on"
+        or host.display.wayland.state != State.SUPPORTED
+        or host.vulkan.status.state != State.SUPPORTED
+    ):
+        return Capability(
+            State.UNAVAILABLE, "Experimental HDR requires native Wayland and observed Vulkan"
+        )
+    return contract
+
+
+def mesa_cache_status(host: Host, pci: str | None) -> Capability:
+    devices = host.vulkan.devices
+    if pci is not None:
+        gpu = next((item for item in host.gpus if item.pci == pci), None)
+        chosen = physical_device(gpu, host.gpus, host.vulkan) if gpu else None
+        devices = (chosen,) if chosen else ()
+    if devices and all(device.driver_id in MESA_DRIVERS for device in devices):
+        return Capability(State.SUPPORTED, "Mesa Vulkan shader-cache setting")
+    return Capability(State.UNKNOWN, "No unambiguous Mesa Vulkan target for the shader cache")

@@ -8,7 +8,7 @@ from protonrun.core.commands import Command
 from protonrun.core.executables import Executable
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
-from protonrun.core.settings import Backend, LaunchSettings
+from protonrun.core.settings import Backend, Environment, LaunchSettings
 from protonrun.launch.environment import compose
 
 
@@ -18,6 +18,8 @@ def plan(
     installation: Installation,
     paths: PrefixPaths,
     host: Mapping[str, str],
+    *,
+    graphics: Environment = Environment(),
 ) -> Command:
     launcher = which("umu-run", path=host.get("PATH", ""))
     if launcher is None:
@@ -32,5 +34,5 @@ def plan(
     return Command(
         (str(Path(launcher).absolute()), str(executable.path), *settings.arguments),
         settings.working_directory or executable.path.parent,
-        compose(host, settings.environment, requirements),
+        compose(host, settings.environment, requirements, graphics=graphics),
     )

@@ -39,6 +39,13 @@ Both launch backends consume the same validated request. Each translates prefix 
 
 Graphics capability decisions combine the selected Proton version, session, GPU, and verified upstream support. Keep compatibility data outside game-specific Python modules. Use Proton-native graphics and OptiScaler as the primary integration paths. Record operations that modify game files so rollback can restore originals and preserve unrelated files.
 
+The graphics adapter observes sysfs, an optional Vulkan diagnostic, and local
+session and tool evidence. The CLI composes its typed result with the selected
+launch adapter. Graphics providers have no dependency on launch or storage.
+The launch environment boundary validates provider keys, and the supervisor
+continues to own the resulting process family. See
+[development graphics](development-graphics.md).
+
 See [technical decisions](technical-decisions.md) for proposed prerequisites
 and [upstream research](upstream-research.md) for open compatibility questions.
 

@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
 
+import protonrun.cli.graphics as graphics
+from protonrun.core.commands import Command
 from protonrun.core.executables import Executable
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixMode, PrefixOwner, PrefixPaths, PrefixPolicy
@@ -21,6 +23,7 @@ from protonrun.core.settings import (
     LaunchSettings,
     ProtonSelection,
 )
+from protonrun.graphics.resolver import observe
 from protonrun.launch import diagnostics, direct, umu
 from protonrun.launch.process import execute
 from protonrun.launch.protocol import Result
@@ -42,6 +45,7 @@ def add_launch_parser(parser: ArgumentParser) -> None:
     parser.add_argument("--steam-client", type=Path)
     parser.add_argument("--cwd", type=Path)
     parser.add_argument("--env", action="append", metavar="NAME=VALUE")
+    parser.add_argument("--graphics", action="append", default=[], metavar="OPTION=VALUE")
     parser.add_argument(
         "--raw-log", action="store_true", help="Capture output that may contain secrets"
     )
@@ -52,6 +56,9 @@ def add_launch_parser(parser: ArgumentParser) -> None:
     parser.add_argument("--managed-prefix", action="store_true")
     authorization = parser.add_mutually_exclusive_group()
     authorization.add_argument("--inspect", action="store_true")
+    authorization.add_argument(
+        "--plan", action="store_true", help="Inspect graphics and launch plan"
+    )
     authorization.add_argument("--approve-prefix", metavar="TOKEN")
     authorization.add_argument("--adopt-prefix", metavar="TOKEN")
     parser.add_argument("executable", type=Path)
@@ -100,6 +107,7 @@ def request_for(args: Namespace) -> LaunchRequest:
             arguments=tuple(forwarded) if values else None,
             working_directory=args.cwd.resolve(strict=True) if args.cwd is not None else UNSET,
             environment=environment_override(args.env),
+            graphics=graphics.overrides(args.graphics),
         ),
     )
 
@@ -230,20 +238,10 @@ def run_selected(
 ) -> int:
     if args.raw_log and not settings.capture_logs:
         raise ValueError("Raw capture requires launch logging to be enabled")
-    installation, paths = use.installation, observed.paths
-    if settings.backend == Backend.UMU:
-        command = umu.plan(request.executable, settings, installation, paths, os.environ)
-    else:
-        command = direct.plan(
-            request.executable,
-            settings,
-            installation,
-            paths,
-            os.environ,
-            client_for(args, locations),
-        )
-    if not command.directory.is_dir():
-        raise ValueError("The launch working directory does not exist")
+    command = prepare_command(args, locations, request, settings, use, observed)
+    if command is None:
+        return 0
+    installation = use.installation
     if args.raw_log:
         print(
             "protonrun: raw output may contain secrets; review it before sharing", file=sys.stderr
@@ -262,6 +260,60 @@ def run_selected(
         lease.finished()
     record_outcome(locations, request, settings, use, observed, command.directory, result)
     return outcome_code(result)
+
+
+def prepare_command(
+    args: Namespace,
+    locations: Locations,
+    request: LaunchRequest,
+    settings: LaunchSettings,
+    use: PrefixUse,
+    observed: Inspection,
+) -> Command | None:
+    installation = use.installation
+    active = any(value != "auto" for _, value in settings.graphics.entries)
+    host = observe(os.environ, detailed=args.plan) if args.plan or active else None
+    contribution = graphics.plan(os.environ, installation, settings, host)
+    command = graphics.wrap(
+        backend_plan(args, locations, request, settings, use, observed, contribution.environment),
+        contribution,
+    )
+    if not command.directory.is_dir():
+        raise ValueError("The launch working directory does not exist")
+    if args.plan:
+        assert host is not None
+        graphics.show_plan(host, installation, settings, command, contribution, observed.paths)
+        return None
+    return command
+
+
+def backend_plan(
+    args: Namespace,
+    locations: Locations,
+    request: LaunchRequest,
+    settings: LaunchSettings,
+    use: PrefixUse,
+    observed: Inspection,
+    contribution: Environment,
+) -> Command:
+    if settings.backend == Backend.UMU:
+        return umu.plan(
+            request.executable,
+            settings,
+            use.installation,
+            observed.paths,
+            os.environ,
+            graphics=contribution,
+        )
+    return direct.plan(
+        request.executable,
+        settings,
+        use.installation,
+        observed.paths,
+        os.environ,
+        client_for(args, locations),
+        graphics=contribution,
+    )
 
 
 def record_outcome(

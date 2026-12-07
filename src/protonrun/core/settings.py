@@ -6,6 +6,7 @@ from enum import Enum, StrEnum
 from pathlib import Path
 
 from protonrun.core.executables import Executable, validate_absolute
+from protonrun.core.graphics import GraphicsSettings
 from protonrun.core.prefixes import PrefixPolicy
 
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -60,6 +61,7 @@ class LaunchOptions:
     working_directory: Path | None | Unset = UNSET
     environment: Environment | None = None
     capture_logs: bool | None = None
+    graphics: GraphicsSettings = GraphicsSettings()
 
     def __post_init__(self) -> None:
         validate_launch_fields(self.arguments, self.working_directory)
@@ -74,6 +76,7 @@ class LaunchSettings:
     working_directory: Path | None = None
     environment: Environment = Environment()
     capture_logs: bool = True
+    graphics: GraphicsSettings = GraphicsSettings()
 
     def __post_init__(self) -> None:
         validate_launch_fields(self.arguments, self.working_directory)
@@ -133,4 +136,5 @@ def apply_options(base: LaunchSettings, options: LaunchOptions) -> LaunchSetting
         ),
         environment=base.environment if options.environment is None else options.environment,
         capture_logs=base.capture_logs if options.capture_logs is None else options.capture_logs,
+        graphics=base.graphics.override(options.graphics),
     )

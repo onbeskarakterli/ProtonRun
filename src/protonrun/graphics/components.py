@@ -1,0 +1,57 @@
+"""Discover optional graphics tools and their installed versions."""
+
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from shutil import which
+
+
+@dataclass(frozen=True)
+class Components:
+    mangohud: str | None = None
+    gamemode: str | None = None
+    gamescope: str | None = None
+    mangohud_version: str | None = None
+    gamemode_version: str | None = None
+    gamescope_version: str | None = None
+
+
+def find(name: str, path: str) -> str | None:
+    executable = which(name, path=path)
+    return str(Path(executable).absolute()) if executable else None
+
+
+def version(executable: str | None) -> str | None:
+    if executable is None:
+        return None
+    try:
+        process = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            timeout=2,
+            check=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"\b\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?\b", process.stdout + process.stderr)
+    return match[0] if match else None
+
+
+def components(path: str, *, versions: bool = False) -> Components:
+    mango = find("mangohud", path)
+    gamemode = find("gamemoderun", path)
+    scope = find("gamescope", path)
+    if not versions:
+        return Components(mango, gamemode, scope)
+    return Components(
+        mango,
+        gamemode,
+        scope,
+        version(mango),
+        version(find("gamemoded", path)),
+        version(scope),
+    )

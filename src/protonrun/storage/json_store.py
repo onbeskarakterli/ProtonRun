@@ -43,7 +43,7 @@ def invalid_constant(_value: str) -> object:
     raise StorageError("Non-finite JSON numbers are invalid")
 
 
-def decode(raw: bytes) -> tuple[int, Document]:
+def decode(raw: bytes, *, latest: int = SCHEMA_VERSION) -> tuple[int, Document]:
     try:
         value = json.loads(
             raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=invalid_constant
@@ -56,7 +56,7 @@ def decode(raw: bytes) -> tuple[int, Document]:
     schema = body.get("schema_version")
     if type(schema) is not int:
         raise StorageError("schema_version must be an integer")
-    if schema not in (0, SCHEMA_VERSION):
+    if not 0 <= schema <= latest:
         raise UnsupportedSchema(f"Unsupported JSON schema version {schema}")
     if schema == 0:
         return schema, {key: item for key, item in body.items() if key != "schema_version"}
@@ -64,11 +64,13 @@ def decode(raw: bytes) -> tuple[int, Document]:
     return schema, object_value(body.get("data"), "data")
 
 
-def encode(value: Document, validate: Callable[[Document], object]) -> bytes:
+def encode(
+    value: Document, validate: Callable[[Document], object], schema: int = SCHEMA_VERSION
+) -> bytes:
     validate(value)
     try:
         contents = json.dumps(
-            {"schema_version": SCHEMA_VERSION, "data": value},
+            {"schema_version": schema, "data": value},
             ensure_ascii=False,
             allow_nan=False,
             indent=2,
@@ -81,8 +83,22 @@ def encode(value: Document, validate: Callable[[Document], object]) -> bytes:
 class JsonStore:
     """Shared persistence for settings, profiles and recent history."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self, path: Path, *, has_graphics: Callable[[Document], bool] | None = None
+    ) -> None:
         self.path = path
+        self.has_graphics = has_graphics
+
+    def decode(self, raw: bytes) -> tuple[int, Document]:
+        return decode(raw, latest=2 if self.has_graphics is not None else SCHEMA_VERSION)
+
+    def encode(
+        self, body: Document, validate: Callable[[Document], object], previous: int
+    ) -> bytes:
+        revision = (
+            2 if self.has_graphics is not None and self.has_graphics(body) else SCHEMA_VERSION
+        )
+        return encode(body, validate, max(previous, revision))
 
     @property
     def backup(self) -> Path:
@@ -90,15 +106,15 @@ class JsonStore:
 
     def read(self) -> Document:
         raw = read_file(self.path)
-        return {} if raw is None else decode(raw)[1]
+        return {} if raw is None else self.decode(raw)[1]
 
     def update(
         self, transform: Callable[[Document], Document], validate: Callable[[Document], object]
     ) -> None:
         with locked(self.path):
             raw = read_file(self.path)
-            schema, current = (SCHEMA_VERSION, {}) if raw is None else decode(raw)
-            updated = encode(transform(current), validate)
+            schema, current = (SCHEMA_VERSION, {}) if raw is None else self.decode(raw)
+            updated = self.encode(transform(current), validate, schema)
             if schema == 0 and raw is not None:
                 self.preserve_legacy(raw)
             if updated != raw:
@@ -109,9 +125,9 @@ class JsonStore:
             raw = read_file(self.path)
             if raw is None:
                 return
-            schema, payload = decode(raw)
+            schema, payload = self.decode(raw)
             if schema == 0:
-                updated = encode(payload, validate)
+                updated = self.encode(payload, validate, schema)
                 self.preserve_legacy(raw)
                 replace_file(self.path, updated)
             else:
@@ -132,10 +148,10 @@ class JsonStore:
             saved = read_file(self.backup)
             if saved is None:
                 raise StorageError("Recovery backup is missing")
-            schema, payload = decode(saved)
+            schema, payload = self.decode(saved)
             if schema != 0:
                 raise StorageError("Recovery backup does not have the legacy schema")
-            updated = encode(payload, validate)
+            updated = self.encode(payload, validate, schema)
             # Preserve the damaged current bytes alongside the restored document.
             damaged = read_file(self.path)
             if damaged is not None:
@@ -147,7 +163,7 @@ class JsonStore:
         if raw is None:
             return False
         try:
-            validate(decode(raw)[1])
+            validate(self.decode(raw)[1])
         except UnsupportedSchema:
             raise
         except ValueError:

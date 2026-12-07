@@ -184,15 +184,10 @@ Wine loader and prefix paths, Steam application IDs, `GAMEID`, `STORE`,
 PATH, HOME, and XDG data location. It removes conflicting inherited
 runtime values and leaves the parent environment untouched.
 
-The environment composer exposes a separate input for future validated
-graphics contributions. Contributions are limited to explicitly listed
-graphics keys, such as `DXVK_HUD` and `PROTON_ENABLE_WAYLAND`. They can
-replace inherited values. Conflicts with explicit user settings or
-backend-owned values are rejected. A future provider must independently
-verify the setting and value for the selected build and runtime.
-Prefix paths, launcher and runtime selection, and backend variables
-remain protected. The development launcher supplies no graphics
-contributions.
+The environment composer accepts validated graphics contributions from the
+[development graphics settings](development-graphics.md). Typed options are
+resolved against the host and selected build. Conflicts with protected
+backend keys or user and inherited graphics variables stop launch.
 
 Diagnostics use private JSON files under
 `$XDG_STATE_HOME/protonrun/logs`. They record executable, backend,
@@ -211,8 +206,19 @@ Windows application opened a window.
 
 ## Validation status
 
-Tests use synthetic Proton installation trees, fake UMU and Proton
-executables, temporary prefixes, and real supervised Linux subprocesses.
-No real Windows application, Proton runtime, or UMU runtime was executed
-during development validation. The Arch commands above are for controlled
-verification on the maintainer's system.
+Portable tests use synthetic Proton installation trees, fake UMU and Proton
+executables, temporary prefixes, and supervised Linux subprocesses.
+
+The maintainer validated Phase 3 on Arch Linux x86_64 with Python 3.14,
+a Radeon RX 7900 XT, a Ryzen 7 7800X3D, and GNOME Wayland. From a source
+checkout without pip or a virtual environment, GE-Proton11-17 launched
+The Witcher 3 DX11 executable through both UMU and Direct Proton. Managed
+prefix initialization and reuse succeeded, and normal exits returned 0.
+Concurrent access to the same prefix was rejected. Ctrl+C returned 130,
+and the interruption indicators cleared after confirmed cancellation.
+The maintainer verified structured diagnostics and confirmed that the
+existing user-managed shared prefix was untouched.
+
+Direct Proton displayed the game's intro video during initial tests.
+UMU did not display it in those tests, and the cause remains unverified.
+These results cover the reported system, game build, and tested workflow.

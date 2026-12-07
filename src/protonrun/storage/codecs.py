@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from protonrun.core.executables import Executable
+from protonrun.core.graphics import GraphicsSettings
 from protonrun.core.prefixes import PrefixMode, PrefixOwner, PrefixPaths, PrefixPolicy
 from protonrun.core.settings import (
     UNSET,
@@ -24,6 +25,7 @@ LAUNCH_FIELDS = {
     "working_directory",
     "environment",
     "capture_logs",
+    "graphics",
 }
 
 
@@ -122,6 +124,7 @@ def load_options(value: object) -> LaunchOptions:
         ),
         environment=environment(body["environment"]) if "environment" in body else None,
         capture_logs=boolean(body["capture_logs"]) if "capture_logs" in body else None,
+        graphics=load_graphics(body.get("graphics", {})),
     )
 
 
@@ -141,6 +144,8 @@ def dump_options(options: LaunchOptions) -> Document:
         data["environment"] = dict(options.environment.entries)
     if options.capture_logs is not None:
         data["capture_logs"] = options.capture_logs
+    if options.graphics.entries:
+        data["graphics"] = dict(options.graphics.entries)
     return data
 
 
@@ -172,6 +177,7 @@ def dump_settings(settings: ApplicationSettings) -> Document:
                 working_directory=defaults.working_directory,
                 environment=defaults.environment,
                 capture_logs=defaults.capture_logs,
+                graphics=defaults.graphics,
             )
         ),
     }
@@ -191,3 +197,13 @@ def load_executable(value: object) -> Executable:
 
 def dump_executable(executable: Executable) -> Document:
     return {"path": str(executable.path), "selected_path": str(executable.selected_path)}
+
+
+def load_graphics(value: object) -> GraphicsSettings:
+    body = object_value(value, "graphics")
+    try:
+        return GraphicsSettings(
+            tuple((key, text(item, "graphics option")) for key, item in body.items())
+        )
+    except ValueError as error:
+        raise StorageError(str(error)) from None

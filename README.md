@@ -45,7 +45,9 @@ will be the default, with custom and isolated prefixes available when needed.
 From the repository root, run `PYTHONPATH="$PWD/src" python -m protonrun.cli --version`
 with Python 3.11 or later. The source CLI runs without pip or a virtual environment. The
 [development launch guide](docs/development-launch.md) covers testing installed
-UMU and direct Proton. Real Windows application validation is pending.
+UMU and direct Proton and records the maintainer's Arch Linux results.
+Use the [development graphics guide](docs/development-graphics.md) for hardware
+inventory and read-only launch planning.
 
 ## Features
 

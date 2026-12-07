@@ -1,0 +1,121 @@
+# Development graphics
+
+Run from the repository root with Python 3.11 or later. These commands use the
+source checkout and the standard library.
+
+```bash
+PYTHONPATH="$PWD/src" python -m protonrun.cli hardware
+read -r -p 'Absolute path to the installed GE-Proton11-17 directory: ' proton
+read -r -p 'Absolute path to a test Windows executable: ' exe
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --isolated --proton "$proton" --plan "$exe"
+```
+
+`hardware` reports host observations. `launch --plan` also reports the effective
+graphics settings, selected backend and Proton build, capability reasons,
+wrapper order, and environment variable names. It omits environment values
+and application arguments. Inspect an explicit override with `--plan --graphics
+OPTION=VALUE`. An unsupported or unverified requested option stops planning or
+launch with a reason. Without `--plan`, use a disposable managed prefix for
+real testing. `--inspect` remains the separate prefix approval preview.
+
+## Evidence and limits
+
+GPU discovery reads PCI class, IDs and bound driver from Linux sysfs and
+reports visible DRM character device nodes. It visits all display-class PCI
+devices. Architecture labels derived from AMD GC IP versions are inferences.
+Other IDs and architectures can remain unknown. An integrated or discrete
+label comes from an unambiguous match to a Vulkan device. The first GPU in
+the report carries no special meaning. [Linux 6.18 AMD GPU IP discovery](https://github.com/torvalds/linux/blob/v6.18/drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c)
+
+When installed, `vulkaninfo` probes the host loader and enumerates available
+physical devices, driver and API versions, instance extensions and layers.
+Inspection also requests per-device extensions and verifies the device
+identity before attaching the result. Missing tools, failed probes, and
+unmatched details leave the corresponding capabilities unknown. The probe
+describes the host and does not guarantee visibility within a Steam Linux
+Runtime container. Vulkan RT, HDR and game performance are outside what an
+extension list alone can certify. [Vulkan-Tools SDK 1.4.328.1 summary and device reporting](https://github.com/KhronosGroup/Vulkan-Tools/blob/vulkan-sdk-1.4.328.1/vulkaninfo/vulkaninfo.cpp)
+
+A Wayland socket is evidence of an available endpoint. XDG session and
+display variables are hints. `DISPLAY` during Wayland suggests an X server
+but does not establish that it is XWayland. Session type, Vulkan extensions,
+and GPU model do not establish compositor, monitor, or end-to-end HDR support.
+HDR remains unknown in the capability report, including when experimental
+activation is requested.
+
+- **Supported** means the required evidence for the option or launch mechanism
+  was observed within the report's stated scope.
+- **Unsupported** means an observed contract or combination is incompatible.
+- **Unavailable** means a required component or endpoint could not be found.
+- **Unknown** means there was insufficient evidence to establish compatibility.
+
+## Settings and upstream contracts
+
+Use a `graphics` object in global defaults or application launch options.
+Set a temporary override with repeatable `--graphics OPTION=VALUE` flags.
+Precedence is per key from factory defaults to global settings, saved profile,
+and finally the launch override. All options accept `auto`, which restores
+upstream behavior for that key. Conflicting inherited or user-supplied
+variables stop an explicit typed choice rather than silently overriding it.
+
+| Option | Explicit values and behavior |
+|---|---|
+| `gpu` | Lowercase PCI address such as `0000:03:00.0`. Mesa RADV and Intel use `DRI_PRIME=pci-0000_03_00_0!`. NVIDIA proprietary PRIME offload requires a single NVIDIA GPU and the observed Optimus Vulkan layer. Ambiguous PCI-to-Vulkan matches are rejected. |
+| `wayland` | `on` or `off` using verified GE `PROTON_ENABLE_WAYLAND`. Enabling needs an observed Wayland socket. |
+| `hdr` | `experimental` or `off` using GE `PROTON_ENABLE_HDR`. Experimental activation needs explicit native Wayland and observed Vulkan. Display compatibility remains unverified. |
+| `dxvk_hud` | `fps`, `full`, or `off` using `DXVK_HUD`. |
+| `dxvk_fps` | Integer 0–1000 using the verified DXGI and D3D9 frame-rate configuration keys. Zero leaves limit selection to upstream behavior. |
+| `vkd3d_cache` | `off` disables the internal VKD3D-Proton cache with `VKD3D_SHADER_CACHE_PATH=0`. |
+| `wined3d` | `on` or `off` using `PROTON_USE_WINED3D`. The fallback conflicts with an enabled DXVK HUD, DXVK frame cap, or experimental HDR. |
+| `esync`, `fsync`, `ntsync` | `off` uses each verified Proton disable switch. Automatic mode leaves synchronization to the selected build. The host report records whether `/dev/ntsync` is visible. |
+| `shader_cache` | `on` or `off` for the Mesa disk shader cache, via `MESA_SHADER_CACHE_DISABLE`. Requires a verified Mesa target or unambiguous all-Mesa Vulkan inventory. |
+| `mangohud` | `on` or `off` via `MANGOHUD`. Enable requires a host executable and observed Vulkan layer. |
+| `gamemode`, `gamescope` | `on` or `off`. Enable requires an installed wrapper. Nested Gamescope also needs a Wayland socket or an indicated X11 endpoint, plus observed Vulkan. |
+
+The tested command contracts are scoped to GE-Proton11-17 and the documented
+Valve Proton 10.0 contract. Proton-owned options additionally check for the
+corresponding setting in the selected script. The Valve baseline enables
+WineD3D, Esync and Fsync controls under this policy. GE also exposes Wayland,
+HDR and the NTSync disable switch. Wine 11 enables NTSync when available.
+An unfamiliar Proton label keeps build-specific controls unknown.
+[GE-Proton11-17 script](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/proton) · [Valve Proton 10.0 script](https://github.com/ValveSoftware/Proton/blob/e91ca2be0df2cef4c230cbbc0b86604d73a0bbf6/proton) · [Wine 11.0 announcement](https://github.com/wine-mirror/wine/blob/wine-11.0/ANNOUNCE.md)
+
+The GPU and cache mechanisms were checked against Mesa 25.3 documentation.
+NVIDIA uses `__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia`
+and `__VK_LAYER_NV_optimus=NVIDIA_only`, as documented for PRIME offload and
+shown in upstream GameMode's hybrid GPU example. NVIDIA's hosted guide
+returned HTTP 403 during verification, so the offload command was checked
+against the GameMode source example and requires the observed Optimus layer. DXVK and VKD3D settings apply
+to the respective translators and may have no effect when a game uses
+another API. [Mesa environment variables](https://docs.mesa3d.org/envvars.html) · [NVIDIA PRIME offload](https://download.nvidia.com/XFree86/Linux-x86_64/570.133.07/README/primerenderoffload.html) · [DXVK 3.2 branch bundled by GE](https://github.com/doitsujin/dxvk/blob/ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6/README.md) · [Valve-bundled DXVK configuration parser](https://github.com/doitsujin/dxvk/blob/3cb664e1260926e2ade95aa7eca6d9ff8c742106/src/util/config/config.cpp) · [VKD3D-Proton 3.2](https://github.com/HansKristian-Work/vkd3d-proton/tree/v3.2)
+
+## Optional integrations
+
+ProtonRun passes structured arguments in the order `gamescope --`,
+`gamemoderun`, backend executable, then backend and game arguments. MangoHud
+uses the Vulkan environment switch. Gamescope combined with typed GPU
+selection, native Wayland or MangoHud is blocked pending a verified contract.
+With UMU 1.4.4, Gamescope plus GameMode is rejected because UMU deliberately
+clears `LD_PRELOAD` in a Gamescope session. Detection checks host tools and
+best-effort version output. Daemon access, container visibility and actual
+overlay or compositor operation still require a real launch.
+[MangoHud 0.8.1](https://github.com/flightlessmango/MangoHud/tree/v0.8.1) · [GameMode 1.8.2](https://github.com/FeralInteractive/gamemode/tree/1.8.2) · [Gamescope 3.16.15](https://github.com/ValveSoftware/gamescope/tree/3.16.15) · [UMU 1.4.4](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py)
+
+To exercise a known GE setting after inspecting the plan, use a managed test
+prefix. These commands deliberately use separate directories for each backend.
+
+```bash
+scratch="$(mktemp -d)"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+  --managed-prefix --compat-root "$scratch/umu" --proton "$proton" \
+  --graphics dxvk_hud=fps "$exe"
+read -r -p 'Absolute path to the Steam client directory: ' steam
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct --steam-client "$steam" \
+  --managed-prefix --compat-root "$scratch/direct" --proton "$proton" \
+  --graphics dxvk_hud=fps "$exe"
+```
+
+The optional host-tool contracts were checked on 2026-12-07. Automated Phase 4
+validation uses synthetic PCI, Vulkan and display evidence and controlled
+processes. Graphics behavior on physical hardware is pending.
+[Phase 3 real runtime results](development-launch.md#validation-status)

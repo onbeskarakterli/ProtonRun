@@ -29,10 +29,19 @@ EXACT = {
 PREFIXES = ("STEAM_COMPAT_", "UMU_", "PROTON_", "PRESSURE_VESSEL_")
 
 
-# This boundary admits names only. A future provider must independently
-# verify that its setting and value apply to the selected installation.
+# This boundary admits names only. Providers verify build and host compatibility.
 GRAPHICS_NAMES = {
     "PROTON_ENABLE_WAYLAND",
+    "PROTON_ENABLE_HDR",
+    "PROTON_NO_ESYNC",
+    "PROTON_NO_FSYNC",
+    "PROTON_NO_NTSYNC",
+    "MESA_SHADER_CACHE_DISABLE",
+    "VKD3D_SHADER_CACHE_PATH",
+    "DRI_PRIME",
+    "__NV_PRIME_RENDER_OFFLOAD",
+    "__GLX_VENDOR_LIBRARY_NAME",
+    "__VK_LAYER_NV_optimus",
     "PROTON_USE_WINED3D",
     "DXVK_HUD",
     "DXVK_CONFIG",

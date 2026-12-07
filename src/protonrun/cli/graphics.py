@@ -1,0 +1,109 @@
+"""Development-facing graphics inspection and option parsing."""
+
+import json
+from collections.abc import Mapping
+from dataclasses import asdict, replace
+
+from protonrun.core.commands import Command
+from protonrun.core.graphics import OPTIONS, GraphicsSettings
+from protonrun.core.installations import Installation
+from protonrun.core.prefixes import PrefixPaths
+from protonrun.core.settings import LaunchSettings
+from protonrun.graphics.resolver import GraphicsPlan, Host, observe, report, resolve
+from protonrun.graphics.selection import physical_device, selection
+
+
+def overrides(entries: list[str]) -> GraphicsSettings:
+    pairs = []
+    for entry in entries:
+        name, separator, value = entry.partition("=")
+        if not separator:
+            raise ValueError("--graphics expects OPTION=VALUE")
+        pairs.append((name, value))
+    return GraphicsSettings(tuple(pairs))
+
+
+def hardware_report(host: Host) -> dict[str, object]:
+    devices = []
+    for gpu in host.gpus:
+        physical = physical_device(gpu, host.gpus, host.vulkan)
+        capability, _ = selection(gpu.pci, host.gpus, host.vulkan)
+        devices.append(
+            asdict(gpu)
+            | {
+                "architecture_evidence": "inferred from amdgpu GC IP"
+                if gpu.architecture
+                else "unknown",
+                "device_type": physical.kind if physical else None,
+                "selection": asdict(capability),
+            }
+        )
+    return {
+        "gpus": devices,
+        "vulkan": asdict(host.vulkan),
+        "display": asdict(host.display),
+        "components": asdict(host.components),
+        "ntsync_device_node": host.ntsync_node,
+    }
+
+
+def show_hardware(environment: Mapping[str, str]) -> None:
+    print(json.dumps(hardware_report(observe(environment, detailed=True)), indent=2))
+
+
+def plan(
+    environment: Mapping[str, str],
+    installation: Installation,
+    settings: LaunchSettings,
+    host: Host | None,
+) -> GraphicsPlan:
+    if host is None:
+        return GraphicsPlan()
+    return resolve(
+        host,
+        installation,
+        settings.backend,
+        settings.graphics,
+        set(environment) | {name for name, _ in settings.environment.entries},
+    )
+
+
+def wrap(command: Command, graphics: GraphicsPlan) -> Command:
+    return replace(command, arguments=(*graphics.wrappers, *command.arguments))
+
+
+def show_plan(
+    host: Host,
+    installation: Installation,
+    settings: LaunchSettings,
+    command: Command,
+    graphics: GraphicsPlan,
+    paths: PrefixPaths,
+) -> None:
+    effective = dict.fromkeys(OPTIONS, "auto") | dict(settings.graphics.entries)
+    print(
+        json.dumps(
+            {
+                "backend": settings.backend.value,
+                "proton": installation.version,
+                "proton_path": str(installation.root),
+                "entry_point": command.arguments[len(graphics.wrappers)],
+                "wrappers": graphics.wrappers,
+                "working_directory": str(command.directory),
+                "compatibility_root": str(paths.compatibility_root),
+                "wine_prefix": str(paths.wine_prefix),
+                "graphics": effective,
+                "selected_gpu": effective["gpu"],
+                "environment_names": sorted(command.environment),
+                "graphics_environment_names": sorted(
+                    name for name, _ in graphics.environment.entries
+                ),
+                "capabilities": {
+                    name: asdict(value)
+                    for name, value in report(host, installation, settings.backend).items()
+                },
+                "host": hardware_report(host),
+            },
+            indent=2,
+        )
+    )

@@ -41,9 +41,13 @@ def encode_profiles(profiles: dict[Path, Profile]) -> Document:
     }
 
 
+def has_graphics(body: Document) -> bool:
+    return any(profile.options.graphics.entries for profile in decode_profiles(body).values())
+
+
 class Profiles:
     def __init__(self, path: Path) -> None:
-        self.store = JsonStore(path)
+        self.store = JsonStore(path, has_graphics=has_graphics)
 
     def load(self, executable: Executable) -> Profile | None:
         return decode_profiles(self.store.read()).get(executable.path)

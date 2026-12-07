@@ -5,12 +5,16 @@ from pathlib import Path
 
 from protonrun.core.settings import ApplicationSettings
 from protonrun.storage.codecs import dump_settings, load_settings
-from protonrun.storage.json_store import Document, JsonStore
+from protonrun.storage.json_store import Document, JsonStore, object_value
+
+
+def has_graphics(body: Document) -> bool:
+    return "graphics" in object_value(body.get("defaults", {}), "defaults")
 
 
 class Configuration:
     def __init__(self, path: Path) -> None:
-        self.store = JsonStore(path)
+        self.store = JsonStore(path, has_graphics=has_graphics)
 
     def load(self) -> ApplicationSettings:
         return load_settings(self.store.read())
