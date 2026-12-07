@@ -52,8 +52,11 @@ architecture and package checks even when the aggregate passes.
 
 Architecture fixtures exercise successful and failing cases at every maximum, cycles, and GUI dependency boundaries.
 
-GitHub Actions runs the same validation on Linux with Python 3.11, 3.13, and 3.14
-for pushes to `main` or `dev` and for pull requests. The workflow has
+All GitHub Actions workflows are manual-only and use `workflow_dispatch` as
+their sole trigger. Commits, pushes, pull requests, merges, and schedules never
+start CI automatically. Dispatch requires explicit maintainer approval.
+Run the full validation suite locally before committing. The manual Validate
+workflow runs the same suite on Linux with Python 3.11, 3.13, and 3.14. It has
 read-only repository permissions. It defines no publication job. Checkout
 and setup-python use the Node.js 24 runtime and require runner 2.327.1 or
 newer. The workflow uses GitHub-hosted Ubuntu runners, keeps checkout

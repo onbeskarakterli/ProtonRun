@@ -23,7 +23,7 @@ Enforce the following limits:
 | Nesting depth | 1–2 | 3 |
 | Circular imports | 0 | 0 |
 
-Apply the same limits to tests and development scripts. Follow the [architecture measurement rules](docs/architecture.md#architecture-measurement) and enforce them in CI.
+Apply the same limits to tests and development scripts. Follow the [architecture measurement rules](docs/architecture.md#architecture-measurement) and enforce them in local validation and in the manual GitHub Actions workflow.
 
 Do not bypass these limits through artificial file splitting, excessive abstraction, or suppression rules.
 
@@ -201,7 +201,9 @@ Publication, tagging, merging into main, and AUR submission require explicit mai
 - `dev` is the development branch.
 - Keep commits focused and descriptive.
 - Do not merge unverified changes into main.
-- Do not bypass CI.
+- Run the full local validation suite before committing.
+- All GitHub Actions workflows must use `workflow_dispatch` as their sole trigger. Commits, pushes, pull requests, merges, and schedules must never start CI automatically.
+- Dispatch a workflow only with explicit maintainer approval.
 - Do not commit credentials or personal data.
 - Do not leave obsolete code or temporary artifacts.
 - Clean up technical debt introduced by the current task before completion.
