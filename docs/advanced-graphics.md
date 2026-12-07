@@ -113,25 +113,40 @@ The optional GPU name indicator describes the application GPU, so use the
 telemetry itself or runtime debug output to check the monitored PCI device.
 [MangoHud GPU name indicator](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
 
-### UMU runtime mapping remains open
+### UMU mapping with a recorded runtime inventory
 
-A native Pressure Vessel code path reviewed in the upstream source mirror
-binds host `/sys` and `/dev`. That is a promising basis for verifying an
-installed runtime. It does not establish that the maintainer's UMU launch
-uses that path, the same namespace, and the same MangoHud layer build.
-ProtonRun does not transplant a host index into UMU or switch backends
-automatically. [Pressure Vessel API-filesystem mounts](https://github.com/javelina-pkwy/steam-runtime-tools/blob/cf469257cab93f72151952bb67f47339f0611c15/pressure-vessel/bwrap.c)
+For MangoHud 0.8.4, the development CLI can validate Follow and Specific
+through UMU with the diagnostic option `--umu-drm-log PATH`. Supply the
+private raw log of a fresh, successful,
+unfiltered MangoHud debug session from the same game and launch setup. Use
+the same Proton build, UMU runtime, MangoHud layer build, rendering selection,
+and wrappers. ProtonRun reads the GPU rows in their logged order and compares
+the complete sequence of render-node names and PCI identities with the host
+DRM inventory. A unique PCI identity is translated to `gpu_list` by the same
+mapper used for Direct Proton. ProtonRun checks the inventory again immediately
+before starting UMU. Repeated, truncated, or mismatched evidence cannot
+establish an index. A later host change requires a fresh capture. The evidence
+path and computed index are launch-local. Profiles still store only the PCI
+identity.
 
-We reviewed UMU's native passthrough and launch-client re-entry as possible
-ways to observe the inventory. Passthrough replaces the Proton tool, and
-UMU startup can update runtime data and prepare a prefix. It is unsuitable
-for a read-only launch plan and does not attest the eventual game container.
-Launch-client re-entry requires an existing container bus name and is used
-for `runinprefix`, so it does not provide a pre-launch hook for a fresh game.
-The outstanding task is to verify the inventory in the same UMU launch
-context before the MangoHud layer initializes. An unfiltered run with debug
-logging can provide hardware evidence, but an observed index from one run
-is not sufficient to authorize future mappings. [UMU 1.4.4 launch and passthrough paths](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py)
+The maintainer validated MangoHud 0.8.4 on Arch Linux in a real UMU game
+session. Debug logs consistently listed RX 7900 XT (`renderD128`,
+`0000:03:00.0`) before the Ryzen iGPU (`renderD129`, `0000:18:00.0`).
+`gpu_list=0` showed RX 7900 XT telemetry, `gpu_list=1` showed iGPU telemetry,
+and the unfiltered overlay showed both. A custom overlay displayed CPU, GPU,
+VRAM, RAM, temperature, power, FPS, and frametime. Earlier `pci_dev` filtering
+lost GPU telemetry on this setup.
+
+The host comparison validates the saved observation against current DRM.
+ProtonRun cannot inspect the next game container before the MangoHud layer
+initializes. Use a fresh capture after setup changes. Automatic and All
+remain available if the runtime exposes a different inventory, or if you
+cannot obtain one complete debug inventory. Automatic UMU GPU identity
+resolution remains an outstanding requirement, including for divergent
+inventories. The final user workflow and future GUI must resolve identities
+without asking users to locate or provide logs. Portable tests exercise the mapping and command
+environment with synthetic logs and a test UMU launcher. The maintainer's
+hardware results establish the underlying MangoHud behavior.
 
 Simultaneous typed DXVK and MangoHud overlays require `allow_dual_hud=on`. ProtonRun
 rejects multiple positive typed FPS limiters and detectable external
@@ -268,17 +283,29 @@ Check that the requested adapter's utilization and VRAM are shown. The
 GPU name indicator is the application's GPU name, so it is not sufficient
 evidence of monitoring identity by itself.
 
-For UMU runtime evidence, run unfiltered monitoring in a separate disposable
-prefix. If the installed MangoHud build emits debug logging, inspect the
-private raw log for `GPU Found:` lines with render nodes and PCI addresses.
-Raw logs can contain sensitive information.
+For UMU, capture one brief unfiltered run. Close the game normally and select
+that session's private `.raw` log. Raw logs can contain sensitive information.
 
 ```bash
-PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
-  --managed-prefix --compat-root "$scratch/umu-telemetry" --proton "$proton" \
-  --graphics dxvk_hud=off --graphics mangohud=on --graphics mangohud_gpu_mode=all \
-  --env MANGOHUD_LOG_LEVEL=debug --raw-log "$exe"
+umu_args=(--backend umu --managed-prefix --compat-root "$scratch/umu-telemetry"
+          --proton "$proton" --graphics dxvk_hud=off --graphics mangohud=on)
+
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${umu_args[@]}" \
+  --graphics mangohud_gpu_mode=all --env MANGOHUD_LOG_LEVEL=debug --raw-log "$exe"
+
+find "${XDG_STATE_HOME:-$HOME/.local/state}/protonrun/logs" -name '*.raw' -type f
+read -r -p 'Absolute path to the raw log for that run: ' umu_log
+grep -F 'GPU Found: node_name:' "$umu_log"
+
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${umu_args[@]}" \
+  --umu-drm-log "$umu_log" --monitor-gpu "$model" --plan "$exe"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${umu_args[@]}" \
+  --umu-drm-log "$umu_log" --monitor-gpu "$model" "$exe"
 ```
+
+Repeat the last two commands with the other GPU's model label and compare
+telemetry. Planning reports the recorded UMU match without starting UMU or
+printing raw log content.
 
 [MangoHud debug level](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay.cpp) ·
 [Private raw-log location](development-launch.md)

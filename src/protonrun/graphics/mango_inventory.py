@@ -8,6 +8,13 @@ from protonrun.core.graphics_options import PCI_ADDRESS
 
 MONITORING_DRIVERS = {"amdgpu", "nvidia", "i915", "xe", "panfrost", "panthor", "msm_dpu", "msm_drm"}
 RENDER_NODE = re.compile(r"renderD[0-9]+")
+LOG_ROW = re.compile(
+    r" (renderD[0-9]+), driver: ([a-z0-9_]+), "
+    r"vendor_id: [0-9a-f]+ device_id: [0-9a-f]+ pci_dev: *(\S*)"
+)
+LOG_MARKER = "GPU Found: node_name:"
+MAX_LOG_BYTES = 1 << 20
+RenderInventory = tuple[tuple[str, str | None], ...]
 
 
 def driver_name(path: Path) -> str | None:
@@ -35,20 +42,58 @@ def drm_slot(entry: Path) -> tuple[bool, str | None]:
     return True, pci
 
 
-def slots_in(drm: Path) -> tuple[str | None, ...]:
-    slots = []
+def entries_in(drm: Path) -> RenderInventory:
+    entries = []
     # Upstream collects the render-node names into a std::set<std::string>.
     for entry in sorted(drm.iterdir()):
         if RENDER_NODE.fullmatch(entry.name) and S_ISDIR(entry.stat().st_mode):
             included, pci = drm_slot(entry)
             if included:
-                slots.append(pci)
-    return tuple(slots)
+                entries.append((entry.name, pci))
+    return tuple(entries)
 
 
-def inventory(drm: Path = Path("/sys/class/drm")) -> tuple[str | None, ...] | None:
+def render_inventory(drm: Path = Path("/sys/class/drm")) -> RenderInventory | None:
     try:
-        return slots_in(drm)
+        return entries_in(drm)
     except (OSError, RuntimeError, ValueError):
         # An unreadable slot can shift every subsequent index.
         return None
+
+
+def inventory(drm: Path = Path("/sys/class/drm")) -> tuple[str | None, ...] | None:
+    entries = render_inventory(drm)
+    return tuple(pci for _, pci in entries) if entries is not None else None
+
+
+def parse_log(output: str) -> RenderInventory:
+    rows = {}
+    for line in output.splitlines():
+        _, marker, row = line.partition(LOG_MARKER)
+        if not marker:
+            continue
+        match = LOG_ROW.fullmatch(row)
+        if match is None:
+            raise ValueError("Malformed MangoHud GPU row in UMU DRM log")
+        node, driver, pci = match.groups()
+        if node in rows or driver not in MONITORING_DRIVERS:
+            raise ValueError("UMU DRM log must contain one unambiguous MangoHud inventory")
+        if pci and PCI_ADDRESS.fullmatch(pci) is None:
+            raise ValueError("Malformed PCI identity in UMU DRM log")
+        rows[node] = pci or None
+    if not rows:
+        raise ValueError("No MangoHud GPU rows found in UMU DRM log")
+    return tuple(rows.items())
+
+
+def verify_umu_log(path: Path) -> RenderInventory:
+    if not path.is_file():
+        raise ValueError("UMU DRM log must be a readable regular file")
+    with path.open("rb") as stream:
+        output = stream.read(MAX_LOG_BYTES)
+    if len(output) == MAX_LOG_BYTES:
+        raise ValueError("UMU DRM log may be truncated; capture a shorter session")
+    entries = parse_log(output.decode(errors="replace"))
+    if entries != render_inventory():
+        raise ValueError("UMU DRM log differs from the current host render-node inventory")
+    return entries

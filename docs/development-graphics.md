@@ -192,21 +192,17 @@ independently unverified.
 
 ### MangoHud GPU filtering observations
 
-The maintainer observed that MangoHud 0.8.4 lost GPU utilization, temperature,
-and VRAM when using `pci_dev=0000:03:00.0` for the RX 7900 XT. Unfiltered
-monitoring displayed both that GPU and the 7800X3D integrated GPU
-(`0000:18:00.0`). With `gpu_list=0`, temperature, utilization, VRAM, FPS,
-and frametime were visible. These observations do not identify which PCI
-device occupied slot zero in that run.
+On Arch Linux with MangoHud 0.8.4, the maintainer confirmed that UMU debug
+logs consistently enumerated the RX 7900 XT (`renderD128`, `0000:03:00.0`)
+before the Ryzen 7800X3D iGPU (`renderD129`, `0000:18:00.0`). Selecting
+`gpu_list=0` showed RX 7900 XT telemetry, selecting `gpu_list=1` showed
+iGPU telemetry, and unfiltered monitoring showed both. A custom overlay
+displayed CPU, GPU, VRAM, RAM, temperature, power, FPS, and frametime.
+The earlier `pci_dev=0000:03:00.0` test lost utilization, temperature,
+and VRAM. MangoHud uses an exact string match for PCI filtering, but the
+cause of the observed telemetry loss remains unknown.
+[PCI and index filters](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h)
 
-The reviewed MangoHud source returns an empty selection when its enumerated
-PCI strings do not match `pci_dev` exactly. Its GPU telemetry rows iterate
-over that selection. The index branch instead selects an entry in the
-filtered render-node sequence, so the two paths can behave differently.
-An empty PCI match explains how the symptoms can occur. The exact cause on
-the maintainer's machine has not been established. [PCI and index filters](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h) ·
-[GPU telemetry rows](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
-
-The revised Direct Proton mapping is covered by synthetic tests. Real
-hardware verification of that mapping and the UMU runtime inventory is
-outstanding. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
+Portable tests cover the PCI-to-index mapping and the UMU command environment.
+Real-game validation of ProtonRun's model-name selection with the recorded
+log remains pending. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)

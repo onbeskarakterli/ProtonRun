@@ -63,6 +63,7 @@ class Host:
     components: Components
     ntsync_node: bool = False
     monitoring_slots: tuple[str | None, ...] | None = None
+    umu_monitoring: mango_inventory.RenderInventory | None = None
 
 
 @dataclass(frozen=True)
@@ -249,7 +250,11 @@ def resolve(
             values.update(environment_option(key, value))
     values.update(hud.dxvk_hud(options, installation))
     monitoring = mango.monitoring_selection(
-        options, backend, host.components.mangohud_version, host.monitoring_slots
+        options,
+        backend,
+        host.components.mangohud_version,
+        host.monitoring_slots,
+        host.umu_monitoring if backend == Backend.UMU else None,
     )
     values.update(hud.mango_config(options, monitoring.index if monitoring else None))
     values.update(translation.environment(options))

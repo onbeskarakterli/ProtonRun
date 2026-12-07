@@ -109,7 +109,7 @@ def provider_notes(key: str) -> dict[str, object]:
         }
     if key in MONITORING_KEYS:
         return {
-            "requires": "MangoHud on; Specific and Follow require Direct Proton, MangoHud 0.8.4 and a unique DRM match",
+            "requires": "MangoHud on; Specific and Follow require MangoHud 0.8.4 and a unique DRM match; UMU diagnostic validation uses --umu-drm-log matched to the current host inventory",
             "conflicts": "External MangoHud configuration",
         }
     return {}

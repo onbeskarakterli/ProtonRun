@@ -10,7 +10,7 @@ from protonrun.cli.graphics import hardware_report, refresh_monitoring
 from protonrun.core.commands import Command
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.settings import Backend
-from protonrun.graphics import gpu_choices, mango_inventory
+from protonrun.graphics import gpu_choices, mango, mango_inventory
 from protonrun.graphics.components import Components
 from protonrun.graphics.display import Display
 from protonrun.graphics.hardware import Gpu
@@ -226,3 +226,163 @@ def test_named_launch_passes_recovered_index_to_backend(
     assert result.value.code == 0
     config = (tmp_path / "game.exe.monitor").read_text()
     assert "gpu_list=1" in config and "pci_dev" not in config
+
+
+def gpu_row(node_name: str, pci: str, driver: str = "amdgpu") -> str:
+    return (
+        "[2026-12-08 16:00:00.001] [debug] [gpu.cpp:84] GPU Found: "
+        f"node_name: {node_name}, driver: {driver}, vendor_id: 1002 device_id: 744c pci_dev: {pci}\n"
+    )
+
+
+@pytest.fixture
+def umu_drm_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    log = tmp_path / "session.raw"
+    log.write_text(
+        "unrelated private text\n" + gpu_row("renderD128", AMD) + gpu_row("renderD129", IGPU)
+    )
+    monkeypatch.setattr(
+        mango_inventory, "render_inventory", lambda: (("renderD128", AMD), ("renderD129", IGPU))
+    )
+    return log
+
+
+@pytest.mark.parametrize(
+    ("runtime_rows", "reason"),
+    [
+        (gpu_row("renderD128", AMD), "differs from"),
+        (gpu_row("renderD129", IGPU) + gpu_row("renderD128", AMD), "differs from"),
+        (gpu_row("renderD130", AMD) + gpu_row("renderD129", IGPU), "differs from"),
+        (gpu_row("renderD128", NVIDIA, "nvidia") + gpu_row("renderD129", IGPU), "differs from"),
+        (gpu_row("renderD128", AMD) * 2, "unambiguous"),
+        (gpu_row("renderD128", "invalid"), "Malformed PCI"),
+        ("GPU Found: node_name: renderD128", "Malformed MangoHud GPU row"),
+        ("unrelated output", "No MangoHud GPU rows"),
+        (" " * mango_inventory.MAX_LOG_BYTES, "may be truncated"),
+    ],
+    ids=[
+        "hidden",
+        "reordered",
+        "renumbered",
+        "other-vendor",
+        "repeated",
+        "pci",
+        "partial",
+        "none",
+        "cap",
+    ],
+)
+def test_umu_runtime_evidence_refuses_invalid_or_different_inventory(
+    umu_drm_log: Path, runtime_rows: str, reason: str
+) -> None:
+    umu_drm_log.write_text(runtime_rows)
+    with pytest.raises(ValueError, match=reason):
+        mango_inventory.verify_umu_log(umu_drm_log)
+
+
+def test_umu_follow_and_refresh(
+    host: Host,
+    ge_proton_11_17: Path,
+    umu_drm_log: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entries = mango_inventory.verify_umu_log(umu_drm_log)
+    observed = replace(host, umu_monitoring=entries)
+    options = typed("follow").override(GraphicsSettings((("gpu", IGPU),)))
+    install = validate_installation(ge_proton_11_17)
+    contribution = resolve(observed, install, Backend.UMU, options, set())
+    environment = dict(contribution.environment.entries)
+    assert environment["DRI_PRIME"] == "pci-0000_18_00_0!"
+    assert "gpu_list=1" in environment["MANGOHUD_CONFIG"]
+    command = Command(("umu-run",), umu_drm_log.parent, environment)
+    assert refresh_monitoring(command, contribution) == command
+    monkeypatch.setattr(mango_inventory, "render_inventory", lambda: entries[::-1])
+    with pytest.raises(ValueError, match="changed before launch"):
+        refresh_monitoring(command, contribution)
+
+
+@pytest.fixture
+def umu_command(
+    named_direct_command: list[str], umu_drm_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> list[str]:
+    launcher = umu_drm_log.parent / "umu-run"
+    launcher.write_text(
+        '#!/bin/sh\nprintf "%s\\n%s\\n" "$MANGOHUD_CONFIG" "$DRI_PRIME" > "$1.monitor"\n'
+    )
+    launcher.chmod(0o700)
+    monkeypatch.setenv("PATH", str(launcher.parent))
+    return [
+        *named_direct_command[:4],
+        "umu",
+        *named_direct_command[7:-1],
+        "--umu-drm-log",
+        str(umu_drm_log),
+        "--graphics",
+        f"gpu={IGPU}",
+        named_direct_command[-1],
+    ]
+
+
+def test_umu_plan_reports_runtime_evidence_without_writes(
+    umu_command: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", [*umu_command[:-1], "--plan", umu_command[-1]])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr().out
+    plan = json.loads(output)
+    assert plan["graphics"]["mangohud_gpu"] == AMD and plan["selected_gpu"] == IGPU
+    assert plan["host"]["gpus"][0]["monitoring"]["umu"]["state"] == "supported"
+    assert "unrelated private text" not in output and "gpu_list" not in output
+    assert not (tmp_path / "state").exists() and not (tmp_path / "data").exists()
+    assert not (tmp_path / "game.exe.monitor").exists()
+
+
+@pytest.mark.parametrize(
+    ("model", "index"), [("AMD Radeon RX 7900 XT", 0), ("AMD Radeon Graphics", 1)]
+)
+def test_umu_launch_passes_mapped_index_to_backend(
+    umu_command: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    index: int,
+) -> None:
+    umu_command[umu_command.index("--monitor-gpu") + 1] = model
+    monkeypatch.setattr(sys, "argv", umu_command)
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    config, rendering = (tmp_path / "game.exe.monitor").read_text().splitlines()
+    assert f"gpu_list={index}" in config and "pci_dev" not in config
+    assert rendering == "pci-0000_18_00_0!"
+
+
+def test_umu_mixed_inventory_accounts_for_non_pci_and_ambiguous_slots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "mixed.raw"
+    log.write_text(
+        gpu_row("renderD128", "", "panthor")
+        + gpu_row("renderD129", NVIDIA, "nvidia")
+        + gpu_row("renderD130", AMD)
+        + gpu_row("renderD131", AMD)
+    )
+    entries = (
+        ("renderD128", None),
+        ("renderD129", NVIDIA),
+        ("renderD130", AMD),
+        ("renderD131", AMD),
+    )
+    monkeypatch.setattr(mango_inventory, "render_inventory", lambda: entries)
+    verified = mango_inventory.verify_umu_log(log)
+    status, index = mango.monitoring_status(NVIDIA, Backend.UMU, "0.8.4", None, verified)
+    assert status.state == State.SUPPORTED and index == 1
+    status, index = mango.monitoring_status(AMD, Backend.UMU, "0.8.4", None, verified)
+    assert status.state == State.UNKNOWN and index is None and "ambiguous" in status.reason
+    status, index = mango.monitoring_status(NVIDIA, Backend.UMU, "0.8.5", None, verified)
+    assert status.state == State.UNKNOWN and index is None and "0.8.4" in status.reason

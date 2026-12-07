@@ -48,6 +48,9 @@ def add_launch_parser(parser: ArgumentParser) -> None:
     parser.add_argument(
         "--monitor-gpu", help="MangoHud GPU model or label from the hardware report"
     )
+    parser.add_argument(
+        "--umu-drm-log", type=Path, help="Validate UMU GPU mapping with a raw MangoHud debug log"
+    )
     parser.add_argument("--graphics", action="append", default=[], metavar="OPTION=VALUE")
     parser.add_argument(
         "--raw-log", action="store_true", help="Capture output that may contain secrets"
@@ -289,6 +292,8 @@ def prepare_command(
         }:
             raise ValueError("--monitor-gpu conflicts with a launch-level MangoHud GPU override")
         settings = graphics.select_monitor(settings, host, args.monitor_gpu)
+    if args.umu_drm_log is not None:
+        host = graphics.with_umu_evidence(host, settings, args.umu_drm_log)
     contribution = graphics.plan(os.environ, installation, settings, host)
     command = graphics.wrap(
         backend_plan(args, locations, request, settings, use, observed, contribution.environment),

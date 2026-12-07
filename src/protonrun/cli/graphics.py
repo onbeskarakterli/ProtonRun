@@ -4,6 +4,7 @@ import json
 import os
 from collections.abc import Mapping
 from dataclasses import asdict, replace
+from pathlib import Path
 
 from protonrun.core.commands import Command
 from protonrun.core.graphics import GraphicsSettings, State
@@ -75,7 +76,11 @@ def monitoring_report(host: Host, pci: str) -> dict[str, object]:
     return {
         backend.value: asdict(
             mango.monitoring_status(
-                pci, backend, host.components.mangohud_version, host.monitoring_slots
+                pci,
+                backend,
+                host.components.mangohud_version,
+                host.monitoring_slots,
+                host.umu_monitoring if backend == Backend.UMU else None,
             )[0]
             if tool.state == State.SUPPORTED
             else tool
@@ -93,8 +98,20 @@ def select_monitor(settings: LaunchSettings, host: Host | None, label: str) -> L
     return replace(settings, graphics=settings.graphics.override(specific))
 
 
+def with_umu_evidence(host: Host | None, settings: LaunchSettings, path: Path) -> Host:
+    if settings.backend != Backend.UMU or host is None:
+        raise ValueError("--umu-drm-log requires a UMU launch with MangoHud enabled")
+    if active_options(settings.graphics).get("mangohud") != "on":
+        raise ValueError("--umu-drm-log requires MangoHud to be enabled")
+    return replace(host, umu_monitoring=mango_inventory.verify_umu_log(path))
+
+
 def refresh_monitoring(command: Command, graphics: GraphicsPlan) -> Command:
     if graphics.monitoring is None:
+        return command
+    if graphics.monitoring.umu_inventory is not None:
+        if mango_inventory.render_inventory() != graphics.monitoring.umu_inventory:
+            raise ValueError("UMU DRM inventory changed before launch; capture a fresh log")
         return command
     config = mango.refresh_config(
         command.environment["MANGOHUD_CONFIG"], graphics.monitoring, mango_inventory.inventory()
