@@ -1,0 +1,42 @@
+# Python bytecode and tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Local virtual environments and configuration
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Build and package outputs
+/build/
+/dist/
+/artifacts/
+*.egg-info/
+*.whl
+*.deb
+*.rpm
+*.pkg.tar.*
+
+# Local runtime data and logs
+/.local/
+/downloads/
+/prefixes/
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
