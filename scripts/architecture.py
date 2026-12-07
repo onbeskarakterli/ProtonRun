@@ -76,7 +76,26 @@ def check_repository(root: Path) -> Iterator[str]:
             yield f"{path}: define a pinned parser and measurement mapping for this script"
         if kind == "python":
             sources[path] = settings["dynamic-imports"].get(path.as_posix(), {})
+    yield from stale_declaration_files(settings["dynamic-imports"], sources)
     yield from inspect_sources(root, sources)
+
+
+def stale_declaration_files(
+    declarations: dict[str, Any], sources: dict[Path, Any]
+) -> Iterator[str]:
+    for file in sorted(declarations.keys() - {p.as_posix() for p in sources}):
+        yield f"{file}: dynamic import declaration refers to an unknown or excluded source"
+
+
+def declaration_lines(declarations: dict[str, list[str]]) -> dict[int, list[str]]:
+    edges = {}
+    for line, targets in declarations.items():
+        if not re.fullmatch(r"[1-9][0-9]*", line):
+            raise ValueError(f"invalid dynamic import source line {line!r}")
+        if not isinstance(targets, list) or not all(isinstance(item, str) for item in targets):
+            raise ValueError(f"{line}: dynamic import destinations must be a list of strings")
+        edges[int(line)] = targets
+    return edges
 
 
 def inspect_sources(root: Path, sources: dict[Path, dict[str, list[str]]]) -> Iterator[str]:
@@ -87,7 +106,11 @@ def inspect_sources(root: Path, sources: dict[Path, dict[str, list[str]]]) -> It
         with tokenize.open(root / path) as stream:
             source = stream.read()
         tree = ast.parse(source, filename=str(path), feature_version=(3, 11))
-        edges = {int(line): targets for line, targets in declarations.items()}
+        try:
+            edges = declaration_lines(declarations)
+        except ValueError as error:
+            yield f"{path}: {error}"
+            edges = {}
         if name in parsed:
             yield f"{path}: duplicate module identity {name}"
         parsed[name] = tree, package, edges

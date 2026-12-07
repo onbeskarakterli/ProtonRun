@@ -28,6 +28,7 @@ dev = [
     "hatchling==1.28.0",
     "markdown-it-py==4.0.0",
     "mypy==1.18.2",
+    "packaging==26.4",
     "pytest==8.4.2",
     "radon==6.0.1",
     "ruff==0.13.3",
@@ -59,6 +60,7 @@ source = ["src", "scripts"]
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 80
 
 [tool.ruff]
 target-version = "py311"

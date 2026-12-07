@@ -122,9 +122,12 @@ def definition_metrics(tree: ast.Module) -> Iterator[Measurement]:
         yield Measurement("complexity", body_complexity(node.body), 10, node.lineno)
 
 
-def measure(source: str, tree: ast.Module) -> Iterator[Measurement]:
+def physical_lines(source: str) -> int:
     normalized = source.replace("\r\n", "\n").replace("\r", "\n")
-    lines = normalized.count("\n") + int(bool(normalized) and not normalized.endswith("\n"))
-    yield Measurement("file", lines, 400)
+    return normalized.count("\n") + int(bool(normalized) and not normalized.endswith("\n"))
+
+
+def measure(source: str, tree: ast.Module) -> Iterator[Measurement]:
+    yield Measurement("file", physical_lines(source), 400)
     yield from definition_metrics(tree)
     yield Measurement("nesting", max(nesting(tree)), 3)

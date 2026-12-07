@@ -28,15 +28,23 @@ Run `python -m scripts.validate` from the repository root in an activated
 development environment. The command checks repository build artifacts,
 [architecture constraints](architecture.md#architecture-measurement), dependency
 boundaries, Markdown links and headings, Ruff formatting and linting, Mypy,
-the full portable Pytest suite with Coverage.py, Git whitespace, and Python
-distribution metadata. Failed checks exit nonzero. The build runs in
-temporary storage and verifies the installed wheel's version against
+the README limit of 150 physical lines, the full portable Pytest suite
+with Coverage.py, Git whitespace, and Python distribution validation.
+The README target of 80–120 lines guides review. Failed checks exit nonzero.
+The build runs in temporary storage and verifies the installed wheel's version against
 `pyproject.toml`. [Packaging and release](packaging-and-release.md)
 
 Run `python -m pytest` for the portable tests alone or
 `python -m coverage run -m pytest` followed by `python -m coverage report`
-for statement and branch coverage. Architecture fixtures exercise successful
-and failing cases at every maximum, cycles, and GUI dependency boundaries.
+for statement and branch coverage. The report enforces an initial 80%
+combined coverage floor configured in `pyproject.toml`. When coverage
+falls, review which behavior lost coverage and add regression tests for
+meaningful unchecked paths. Keep the floor at or above 80% unless an
+explicit maintainer decision changes the policy. Raise it when a sustained
+baseline supports a tighter gate. Review the missing-line report for
+architecture and package checks even when the aggregate passes.
+
+Architecture fixtures exercise successful and failing cases at every maximum, cycles, and GUI dependency boundaries.
 
 GitHub Actions runs the same validation on Linux with Python 3.11 and 3.13
 for pushes to `main` or `dev` and for pull requests. The workflow has

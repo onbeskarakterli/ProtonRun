@@ -6,7 +6,7 @@ from pathlib import Path
 
 from scripts.architecture import check_repository, repository_paths
 from scripts.check_docs import documentation_issues
-from scripts.check_package import build_and_verify, unexpected_artifacts
+from scripts.check_package import unexpected_artifacts
 
 
 def main() -> None:
@@ -30,7 +30,6 @@ def main() -> None:
         print("+ python -m", *command, flush=True)
         subprocess.run([sys.executable, "-m", *command], cwd=root, check=True)
     subprocess.run(["git", "diff", "--check", "HEAD"], cwd=root, check=True)
-    build_and_verify(root)
 
 
 if __name__ == "__main__":

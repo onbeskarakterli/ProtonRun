@@ -63,3 +63,34 @@ def test_artifact_gate_detects_stale_output(tmp_path: Path) -> None:
     (tmp_path / ".venv").mkdir()
     (tmp_path / ".venv" / "ignored.whl").touch()
     assert unexpected_artifacts(tmp_path) == [Path("dist"), Path("stale.whl")]
+
+
+@pytest.mark.parametrize("lines", [150, 151])
+def test_readme_maximum_counts_physical_lines(tmp_path: Path, lines: int) -> None:
+    readme = Path("README.md")
+    (tmp_path / readme).write_bytes(b"# Intro\r\n" + b"\r" * (lines - 2) + b"Last")
+    issues = list(documentation_issues(tmp_path, [readme]))
+    assert issues == (["README.md: 151 physical lines exceed 150"] if lines == 151 else [])
+
+
+@pytest.mark.parametrize(
+    ("path", "line", "value", "message"),
+    [
+        ("missing.py", "1", '["peer"]', "unknown or excluded source"),
+        ("caller.py", "0", '["peer"]', "invalid dynamic import source line"),
+        ("caller.py", "01", '["peer"]', "invalid dynamic import source line"),
+        ("caller.py", "1", '"peer"', "destinations must be a list"),
+    ],
+)
+def test_declaration_inventory_diagnostics(
+    tmp_path: Path, path: str, line: str, value: str, message: str
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.protonrun.architecture]\n"
+        "python-entry-points = []\ngenerated-files = []\nvendor-files = []\n"
+        f'[tool.protonrun.architecture.dynamic-imports."{path}"]\n"{line}" = {value}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "caller.py").write_text("__import__(target)\n", encoding="utf-8")
+    assert any(message in item for item in check_repository(tmp_path))

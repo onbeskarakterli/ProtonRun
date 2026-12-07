@@ -31,8 +31,12 @@ Keep distribution package revisions distinct from the application version.
 
 A mismatch, stale output, failing test, or missing mandatory validation blocks publication. Phase 1 validates the Python sdist and a wheel built from that sdist. Run
 `python -m scripts.validate` in the [development environment](development.md#setup).
-The gate stages package inputs in a temporary directory, builds with the
-pinned backend, compares embedded metadata against `pyproject.toml`, and
-installs the wheel into a separate temporary target to verify its console
-version. Native package build and install gates and About dialog validation
-remain pending implementation.
+A portable test stages package inputs in a temporary directory and builds
+with the pinned backend. It verifies archive filenames, contents and
+embedded metadata, including parsed runtime requirements, extras, version
+constraints, and environment markers from `pyproject.toml`. The test installs
+the wheel offline into a fresh virtual environment and verifies the installed
+distribution and version command from outside the checkout with Python path
+overrides removed. The temporary source, outputs, and environment are
+cleaned automatically. Native package build and install gates and About dialog
+validation remain pending implementation.

@@ -8,7 +8,10 @@ from urllib.parse import unquote, urlsplit
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from scripts.architecture_metrics import physical_lines
+
 MARKDOWN = MarkdownIt()
+README_LIMIT = 150
 
 
 def slug(text: str) -> str:
@@ -76,7 +79,10 @@ def documentation_issues(root: Path, paths: list[Path]) -> Iterator[str]:
         if path.suffix.lower() != ".md" or not (root / path).is_file():
             continue
         source = root / path
-        tokens = MARKDOWN.parse(source.read_text(encoding="utf-8"))
+        content = source.read_text(encoding="utf-8")
+        if path == Path("README.md") and (lines := physical_lines(content)) > README_LIMIT:
+            yield f"README.md: {lines} physical lines exceed {README_LIMIT}"
+        tokens = MARKDOWN.parse(content)
         for target in destinations(tokens):
             if (issue := link_issue(root, source, target)) is not None:
                 yield issue

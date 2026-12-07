@@ -102,17 +102,33 @@ and rejects stale inventory entries. First-party non-Python scripts require a
 pinned parser and a documented equivalent before they can pass the gate.
 
 Python measures come from the standard AST and the pinned Radon visitor.
-The import gate resolves static imports and calls to standard import
-functions, including imported aliases. For computed standard import calls,
-list all possible destinations under
-`tool.protonrun.architecture.dynamic-imports."<repository-relative file>"`
-with quoted source line numbers as keys. Keep import calls statically
-recognizable. Dynamic code execution and monkey-patching are outside the
-checker’s static model and require review. The dependency graph rejects
-cycles, reverse dependencies from core, cross-adapter dependencies, and
-direct or transitive graphical imports from core and CLI. Qualitative
-rules such as single responsibility and avoidance of dead or duplicate
-logic also require review.
+The import gate resolves static imports and direct calls to
+`importlib.import_module` and `__import__`, including aliases introduced by
+import statements. Literal names work inside functions and branches.
+Relative calls can use a literal package, `__package__`, or a literal
+`__import__` level. Keep loader bindings stable throughout the file.
+Assignments of loader references, shadowed loader aliases, reflective
+access through a bare loader module, wildcard imports, and unpacked
+loader arguments fail the gate. Arbitrary runtime reflection is outside
+the static analysis model and must be avoided.
+
+For a computed call, declare a nonempty list of all possible destinations
+under `tool.protonrun.architecture.dynamic-imports."<repository-relative file>"`
+in `pyproject.toml`, keyed by the quoted positive source line number.
+Each line must contain exactly one recognized dynamic import. Destinations
+must be unique absolute names of inventoried modules. Use literal imports
+for third-party modules. Declarations on literal calls, missing files,
+non-call locations, and excluded sources fail. All declared and literal
+edges go through the same dependency rules. Review that the declared list
+covers every runtime destination.
+
+The dependency graph rejects cycles, reverse dependencies from core, and
+cross-adapter dependencies. Only `protonrun.gui` may import graphical
+libraries, even when an offending module is unused. Core and CLI also
+reject transitive graphical dependencies. Adding an application layer
+requires an explicit dependency policy. CLI and GUI entry points can
+assemble adapters that depend on core. Qualitative rules such as single
+responsibility and avoidance of dead or duplicate logic also require review.
 
 ## Component and user data safety
 
