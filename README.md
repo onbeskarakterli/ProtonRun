@@ -4,8 +4,8 @@ ProtonRun is a lightweight Linux launcher in development for running Windows
 executables with Proton. It will provide a native graphical interface and a
 command-line interface with a shared set of launch settings.
 
-The repository currently contains the product specification and engineering
-standards. The launcher and its installable packages are under development.
+The repository contains the product specification, engineering standards, and
+portable quality checks. Launcher functionality is under development.
 
 ## Installation
 
@@ -41,8 +41,9 @@ ProtonRun will remember launch settings by executable path and restore them
 automatically. You will be able to reset a profile to defaults. A shared prefix
 will be the default, with custom and isolated prefixes available when needed.
 
-Shell commands and examples will be documented once the CLI contract is
-implemented and verified.
+The current Python package exposes a version check only. In the development
+environment, run `.venv/bin/protonrun --version`. See the
+[development setup](docs/development.md#setup).
 
 ## Features
 
@@ -79,6 +80,5 @@ graphics options depend on verified upstream support and hardware capability.
 
 ## License
 
-The project license is pending maintainer selection. Third-party components
-retain their respective licenses. Redistribution terms for bundled or downloaded
-components will be reviewed before release.
+Phase 1 uses [GPL-3.0-or-later](LICENSE), subject to maintainer approval.
+Third-party components retain their respective licenses.

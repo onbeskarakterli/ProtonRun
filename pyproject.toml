@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ProtonRun"
+version = "0.1.0"
+description = "A lightweight Linux launcher for Windows executables using Proton"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+maintainers = [{name = "onbeskarakterli"}]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/onbeskarakterli/ProtonRun"
+Repository = "https://github.com/onbeskarakterli/ProtonRun"
+Issues = "https://github.com/onbeskarakterli/ProtonRun/issues"
+
+[project.scripts]
+protonrun = "protonrun.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "build==1.3.0",
+    "coverage==7.10.7",
+    "hatchling==1.28.0",
+    "markdown-it-py==4.0.0",
+    "mypy==1.18.2",
+    "pytest==8.4.2",
+    "radon==6.0.1",
+    "ruff==0.13.3",
+]
+
+[tool.protonrun]
+application-id = "io.github.onbeskarakterli.ProtonRun"
+
+[tool.protonrun.architecture]
+python-entry-points = []
+generated-files = []
+vendor-files = []
+
+[tool.protonrun.architecture.dynamic-imports]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/protonrun"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/LICENSE", "/pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-config --strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["src", "scripts"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src", "scripts", "tests"]
+mypy_path = "src"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["radon", "radon.*"]
+ignore_missing_imports = true

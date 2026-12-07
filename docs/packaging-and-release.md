@@ -6,7 +6,7 @@ See [native packaging research](technical-decisions.md#native-packaging-requirem
 
 ## Canonical metadata
 
-Define the version and shared project metadata in `pyproject.toml` when implementation begins. Record the name, application ID, description, license, homepage, repository URL, issue URL, maintainer information, and executable name. Generate or validate every downstream copy against these values.
+`pyproject.toml` defines the version, name, application ID, description, license, project URLs, maintainer, and console entry point. Generate or validate every downstream copy against these values.
 
 | Consumer | Required synchronization |
 |---|---|
@@ -29,4 +29,10 @@ Keep distribution package revisions distinct from the application version.
 7. Obtain explicit maintainer authorization before tagging, merging into `main`, publishing a release, or submitting to AUR.
 8. Verify published artifacts and AUR metadata after publication.
 
-A mismatch, stale output, failing test, or missing mandatory validation blocks publication. The repository foundation contains no packages or release artifacts.
+A mismatch, stale output, failing test, or missing mandatory validation blocks publication. Phase 1 validates the Python sdist and a wheel built from that sdist. Run
+`python -m scripts.validate` in the [development environment](development.md#setup).
+The gate stages package inputs in a temporary directory, builds with the
+pinned backend, compares embedded metadata against `pyproject.toml`, and
+installs the wheel into a separate temporary target to verify its console
+version. Native package build and install gates and About dialog validation
+remain pending implementation.

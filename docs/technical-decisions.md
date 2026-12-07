@@ -1,24 +1,24 @@
-# Technical decisions under review
+# Phase 1 technical baseline
 
-Source review date **2026-12-07**. The recommendations below need maintainer
-approval. See [upstream research](upstream-research.md) for backend versions
+Source review date **2026-12-07**. Phase 1 uses the baseline below for development, subject to maintainer approval. Version floors and planning decisions do not certify runtime compatibility. See [upstream research](upstream-research.md) for backend versions
 and compatibility evidence.
 
 | Proposal | Recommendation and trade-offs |
 |---|---|
-| GPL-3.0-or-later | Adopt for original ProtonRun code after confirming ownership, contributor terms, and dependency licenses. Add the GPL text and an explicit or-later grant once approved. Third-party binaries require their own rights review. [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) |
-| `io.github.onbeskarakterli.ProtonRun` | Suitable reverse-DNS candidate if the maintainer controls that GitHub identity. Verify uniqueness and apply the exact ID consistently to GTK, desktop entries, and AppStream once approved. [Desktop Entry Specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/) |
-| Python 3.11 | Recommend as the application floor. Debian 12 supplies it. Ubuntu 22.04 and distributions whose default Python is 3.10 or earlier need a supported alternate Python and matching GI bindings, or a separately approved lower floor or distribution baseline. [Debian 12 index](https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz) · [Ubuntu 22.04 index](https://archive.ubuntu.com/ubuntu/dists/jammy/main/binary-amd64/Packages.xz) |
-| Hatchling | Recommend the `hatchling.build` PEP 517 backend for the Python package. Verify offline distribution builds with native Hatchling and build requirements. Keep system GTK and GI dependencies in native packaging. [Hatchling source metadata](https://github.com/pypa/hatch/blob/master/backend/pyproject.toml) |
-| JSON | Recommend UTF-8 JSON with a schema version and standard-library parsing. Validate duplicate keys, types, and unknown or future version handling. Stage migrations, preserve recoverable originals, and use locked atomic writes. [Python 3.11 JSON documentation](https://docs.python.org/3.11/library/json.html) |
-| UMU default | Recommend for its runtime provisioning and documented CLI. Validate first-run network and runtime requirements, selected Proton builds, and prefix adoption. Prefer explicit selected Proton paths over implicit downloads when an existing installation is suitable. |
+| GPL-3.0-or-later | Phase 1 records the SPDX expression in package metadata and includes the GPLv3 license text. Third-party binaries require their own rights review. [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) |
+| `io.github.onbeskarakterli.ProtonRun` | Recorded in canonical metadata. Verify uniqueness and use the exact ID in GTK, desktop entries, and AppStream when implemented. [Desktop Entry Specification](https://specifications.freedesktop.org/desktop-entry-spec/latest/) |
+| Python 3.11 | Declared as the minimum Python version. Debian 12 supplies it. Ubuntu 22.04 and distributions whose default Python is 3.10 or earlier need a supported alternate Python and matching GI bindings, or a separately approved lower floor or distribution baseline. [Debian 12 index](https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz) · [Ubuntu 22.04 index](https://archive.ubuntu.com/ubuntu/dists/jammy/main/binary-amd64/Packages.xz) |
+| Hatchling | The Python distribution uses the `hatchling.build` PEP 517 backend. Verify offline distribution builds with native Hatchling and build requirements. Keep system GTK and GI dependencies in native packaging. [Hatchling source metadata](https://github.com/pypa/hatch/blob/master/backend/pyproject.toml) |
+| `protonrun` | Python console entry point, currently limited to version and help. Existing user scripts remain outside the development environment. |
+| JSON | The planned configuration format is UTF-8 JSON with a schema version and standard-library parsing. Validate duplicate keys, types, and unknown or future version handling. Stage migrations, preserve recoverable originals, and use locked atomic writes. [Python 3.11 JSON documentation](https://docs.python.org/3.11/library/json.html) |
+| UMU default | The planned default, based on runtime provisioning and a documented CLI. Validate first-run network and runtime requirements, selected Proton builds, and prefix adoption. Prefer explicit selected Proton paths over implicit downloads when an existing installation is suitable. |
 | Direct Proton alternative | Retain in the initial scope with build-specific validation and clear diagnostics for unsuitable runtime or Steam assumptions. |
-| x86_64 first | Recommend as the initial Linux host validation architecture. This decision does not establish support for other host architectures or every Windows executable bitness. Test both 32-bit and 64-bit Windows targets where supported. |
-| `pyproject.toml` | Retain as canonical metadata, per repository policy. Generate downstream values as described in the [release guide](packaging-and-release.md). Defer writing fields that depend on pending approvals. |
+| x86_64 first | The initial Linux host validation architecture. This decision does not establish support for other host architectures or every Windows executable bitness. Test both 32-bit and 64-bit Windows targets where supported. |
+| `pyproject.toml` | Canonical for project metadata and the initial application version. Verify generated Python metadata now and derive future native metadata as described in the [release guide](packaging-and-release.md). |
 
 ## Recommended GUI floors
 
-Recommend **GTK 4.8, Libadwaita 1.2, and PyGObject 3.42.2**. These floors
+The planned GUI floors are **GTK 4.8, Libadwaita 1.2, and PyGObject 3.42.2**. These floors
 fit the Debian 12 package baseline. Prefer APIs present at all three floors
 and run a GUI smoke test on the floor before declaring support. Newer API
 usage requires review of fallbacks or a maintainer-approved baseline change.

@@ -21,11 +21,11 @@ tests/
   integration/                  Backend, desktop, and system integration
   packaging/                    Metadata, content, and install checks
 packaging/                      Native package inputs and desktop metadata
-scripts/                        Metadata generation and release validation
+scripts/                        Architecture, documentation, and package validation
 docs/                           Product, engineering, and release documentation
 ```
 
-This tree is a proposal. Create modules and directories when their first responsibility is implemented.
+The current tree contains the version entry point, portable tests, and validation scripts. The remaining layout is proposed. Create modules and directories when their first responsibility is implemented.
 
 ## Dependency direction
 
@@ -89,6 +89,30 @@ The [limits](../AGENTS.md#strict-modularity-requirements) are unchanged.
 Targets guide review and maxima are inclusive CI gates. Pin checker versions
 and test the rules with examples at and beyond each boundary, including
 generated-file exclusions and relative imports.
+
+### Enforcement implementation
+
+The unified gate invokes `scripts/architecture.py` against Git-tracked
+files and non-ignored local additions. The Python inventory recognizes
+`.py`, `.pyw`, `.pyi`, Python shebangs, and paths declared in
+`python-entry-points`. Register generated and third-party exclusions by exact
+repository-relative path under `tool.protonrun.architecture` in
+`pyproject.toml`. Keep exclusions reviewable. The gate reports exclusions
+and rejects stale inventory entries. First-party non-Python scripts require a
+pinned parser and a documented equivalent before they can pass the gate.
+
+Python measures come from the standard AST and the pinned Radon visitor.
+The import gate resolves static imports and calls to standard import
+functions, including imported aliases. For computed standard import calls,
+list all possible destinations under
+`tool.protonrun.architecture.dynamic-imports."<repository-relative file>"`
+with quoted source line numbers as keys. Keep import calls statically
+recognizable. Dynamic code execution and monkey-patching are outside the
+checker’s static model and require review. The dependency graph rejects
+cycles, reverse dependencies from core, cross-adapter dependencies, and
+direct or transitive graphical imports from core and CLI. Qualitative
+rules such as single responsibility and avoidance of dead or duplicate
+logic also require review.
 
 ## Component and user data safety
 
