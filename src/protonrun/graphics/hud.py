@@ -138,7 +138,7 @@ def check_external_overlays(
 
 
 def check_limiters(options: dict[str, str], occupied: set[str]) -> None:
-    limiters = ("dxvk_fps", "mangohud_fps", "gamescope_fps")
+    limiters = ("dxvk_fps", "vkd3d_fps", "mangohud_fps", "gamescope_fps")
     active = {key for key in limiters if int(options.get(key, "0")) > 0}
     if len(active) > 1:
         raise ValueError("Enable only one typed FPS limiter")
@@ -146,7 +146,8 @@ def check_limiters(options: dict[str, str], occupied: set[str]) -> None:
         return
     check_external_limiters(active, occupied, mango_disabled=options.get("mangohud") == "off")
     if (
-        options.get("mangohud") == "on"
+        "vkd3d_fps" not in active
+        and options.get("mangohud") == "on"
         and options.get("gamescope") != "on"
         and not MANGO_KEYS.intersection(options)
     ):
@@ -154,6 +155,8 @@ def check_limiters(options: dict[str, str], occupied: set[str]) -> None:
 
 
 def check_external_limiters(active: set[str], occupied: set[str], *, mango_disabled: bool) -> None:
+    if external := {"VKD3D_FRAME_RATE", "PROTON_FRAME_RATE"} & occupied:
+        raise ValueError(f"Typed FPS limiter conflicts with {min(external)}")
     if not mango_disabled and "MANGOHUD_FPS_LIMIT" in occupied:
         raise ValueError("Typed FPS limiter conflicts with MANGOHUD_FPS_LIMIT")
     if active - {"dxvk_fps"} and occupied & {"DXVK_CONFIG", "DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"}:

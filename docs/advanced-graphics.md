@@ -130,9 +130,9 @@ DXVK HUD and remove external MangoHud environment overrides for typed
 MangoApp launches. Cursor capture remains a separate
 `gamescope_cursor_grab` control.
 
-The maintainer validated MangoApp with an external Gamescope wrapper on
-Arch Linux. ProtonRun-managed wrapper composition is covered by portable
-tests for both backends and awaits a real-game run.
+The maintainer validated MangoApp with an external Gamescope wrapper and
+with a ProtonRun-managed launch on Arch Linux. Portable tests cover wrapper
+composition for both backends. [Runtime results](development-graphics.md#protonrun-managed-mangoapp-and-frame-limiting)
 [Gamescope 3.17.1 options](https://github.com/ValveSoftware/gamescope/blob/3.17.1/src/main.cpp) ·
 [MangoApp configuration and telemetry](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/app/main.cpp)
 
@@ -259,9 +259,30 @@ disable switches remain available through the existing settings.
 | Media Foundation options | GE's `PROTON_MEDIACONV_NO_VIDEO` changes the blank media substitution for specific cases. It is not a general Media Foundation compatibility mode. |
 | FSR upgrades, OptiScaler, game frame generation | Reserved for Phase 5. |
 
+### VKD3D-Proton frame limiting
+
+Use `--graphics vkd3d_fps=120` to request a process-scoped
+`VKD3D_FRAME_RATE=120` override on a reviewed build with either launch
+backend. Values are integers from 0 to 1000. Zero disables VKD3D-Proton's
+positive environment override. Omit the option or use `auto` to delegate
+to upstream. The setting does not change VSync, monitoring, Gamescope, or
+system configuration. Other active frame constraints can still affect
+the observed rate.
+
+The bundled VKD3D-Proton revisions reviewed for GE-Proton11-17 and
+Valve Proton 10.0 document and implement the variable. GE-Proton11-17's
+ProtonFixes also mirrors it into DXVK settings. ProtonRun rejects differing
+typed translator values on the GE 11 series to avoid ambiguous precedence.
+Use at most one positive typed frame limiter. Detectable external limiter
+settings also conflict.
+[GE bundled VKD3D-Proton](https://github.com/HansKristian-Work/vkd3d-proton/blob/16ff748bd71a8662ac993fdf66f79370357608c4/README.md#frame-rate-limit) ·
+[Valve bundled VKD3D-Proton](https://github.com/HansKristian-Work/vkd3d-proton/blob/21a49c975df83a7c5e7c0a68b5c1fb58f23df7c1/README.md#frame-rate-limit) ·
+[GE ProtonFixes translation](https://github.com/Open-Wine-Components/umu-protonfixes/blob/fbdf2cf6854cc5dc094f47a30b739f436da1ff7f/utilities.py)
+
 ## Gamescope
 
-Enable with `gamescope=on`. Gamescope needs a nested display endpoint
+Gamescope is optional and disabled by default. Enable it with
+`gamescope=on`. Gamescope needs a nested display endpoint
 and observed hardware Vulkan. When advanced settings are requested, ProtonRun
 runs the selected executable's `--help` once and checks each required switch
 and each requested scaler or filter value. A successful help probe is valid
@@ -328,7 +349,9 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct \
 
 The launch plan omits sensitive environment values and game arguments. The
 maintainer confirmed overlay telemetry, a Gamescope 720p borderless launch,
-and 60 FPS with matching nested refresh and cap. The example uses Gamescope
+and 60 FPS with matching nested refresh and cap. The matching values did
+not isolate the cap, and subsequent tests found it ineffective in that
+configuration. The example uses Gamescope
 FSR and an explicit output resolution. The maintainer verified FSR activation
 with an external Gamescope wrapper. Intermediate output resolution still needs
 independent measurement. [Maintainer’s existing Arch results](development-graphics.md#arch-linux-validation)

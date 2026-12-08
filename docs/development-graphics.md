@@ -73,6 +73,7 @@ variables stop an explicit typed choice rather than silently overriding it.
 | `hdr` | `experimental` or `off` using GE `PROTON_ENABLE_HDR`. Experimental activation needs explicit native Wayland and observed hardware Vulkan. Display compatibility remains unverified. |
 | `dxvk_hud` | Off by default. Also supports `fps`, `basic`, `performance`, `full`, and `custom` via `DXVK_HUD`. |
 | `dxvk_fps` | Integer 0–1000 using the verified DXGI and D3D9 frame-rate configuration keys. Zero leaves limit selection to upstream behavior. |
+| `vkd3d_fps` | Integer 0–1000, passed to VKD3D-Proton as `VKD3D_FRAME_RATE`. Zero disables the positive override. `auto` leaves the environment unchanged. |
 | `vkd3d_cache` | `off` disables the internal VKD3D-Proton cache with `VKD3D_SHADER_CACHE_PATH=0`. |
 | `wined3d` | `on` or `off` using `PROTON_USE_WINED3D`. The fallback conflicts with an enabled DXVK HUD, DXVK frame cap, or experimental HDR. |
 | `esync`, `fsync`, `ntsync` | `off` uses each verified Proton disable switch. Automatic mode leaves synchronization to the selected build. The host report records whether `/dev/ntsync` is visible. |
@@ -225,7 +226,7 @@ remains open. [UMU diagnostic path and limits](advanced-graphics.md#umu-mapping-
 | MangoHud layout | Custom ordering and the compact layout worked. The overlay displayed the selected rows without duplication. |
 | Native Wayland and HDR | The Witcher 3 DX12 detected and activated HDR under native Wayland on GNOME. The display's end-to-end HDR output was not independently measured. |
 | GNOME scaling | At 125% scaling, the game saw 3072×1728 under XWayland and the full 3840×2160 under native Wayland on the tested display. |
-| Gamescope 3.17.1 | The game launched with 1280×720 internal resolution and borderless mode. It reached 60 FPS with both nested refresh and framerate limit set to 60. |
+| Gamescope 3.17.1 | The game launched with 1280×720 internal resolution and borderless mode. It showed 60 FPS with both nested refresh and cap set to 60. That observation did not isolate the effect of the limiter. |
 
 ### Gamescope and MangoApp follow-up
 
@@ -244,3 +245,26 @@ recorded inventory diagnostic. Automatic UMU monitoring GPU resolution
 remains an open v0.1.0 release requirement. HDR activation is confirmed,
 and end-to-end HDR output remains unmeasured.
 [UMU diagnostic and blocker](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)
+
+### ProtonRun-managed MangoApp and frame limiting
+
+On Arch Linux with GNOME Wayland, an RX 7900 XT, GE-Proton11-17 and
+Gamescope 3.17.1, the maintainer launched The Witcher 3 DX12 using
+ProtonRun-managed MangoApp. Process inspection confirmed the expected
+Gamescope arguments and the MangoApp child process. Nested refresh was
+144 Hz, and the in-game frame cap was Unlimited throughout.
+
+| Gamescope cap | `VKD3D_FRAME_RATE` | VSync | Main-menu FPS |
+|---|---|---|---:|
+| 144 | Unset | Off | Approximately 3800 |
+| 144 | Unset | On | 144 |
+| 72 | Unset | On | 144 |
+| Disabled | 120 | On | Approximately 95 |
+| Disabled | 120 | Off | 120 |
+
+Coil whine stopped when VSync reduced the unrestricted frame rate to 144
+FPS. The Gamescope cap was ineffective in this tested configuration.
+The earlier 60 Hz and 60 FPS run could not distinguish refresh
+synchronization from frame limiting. The 120 FPS run with VSync off
+confirmed the raw VKD3D environment override on this setup. These results
+do not establish behavior on other Gamescope versions or environments.

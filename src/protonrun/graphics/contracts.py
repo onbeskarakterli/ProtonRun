@@ -30,6 +30,7 @@ GE_ONLY = {"wayland", "hdr", "ntsync"}
 COMPONENT_OPTIONS = {
     "dxvk_hud": "DXVK_HUD",
     "dxvk_fps": "DXVK_CONFIG",
+    "vkd3d_fps": "VKD3D_FRAME_RATE",
     "vkd3d_cache": "VKD3D_SHADER_CACHE_PATH",
     "dxvk_hud_items": "DXVK_HUD",
     "dxvk_hud_scale": "DXVK_HUD",

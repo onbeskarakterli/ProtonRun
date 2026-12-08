@@ -89,8 +89,9 @@ in the validation record. These items remain open:
   including when the container inventory differs from the host.
 - End-to-end HDR output still needs independent verification.
 - The intermediate Gamescope output buffer has yet to be measured independently.
-- ProtonRun-managed MangoApp launch still needs a real-game check. The
-  maintainer confirmed FSR switching with an external Gamescope wrapper.
+- Gamescope frame limiting was ineffective in the tested setup. The
+  maintainer confirmed ProtonRun-managed MangoApp launch separately.
+  [Runtime results](development-graphics.md#protonrun-managed-mangoapp-and-frame-limiting)
 
 The [product specification](product-specification.md) remains the release
 scope. FSR upscaling and upgrades, supported model selection, game frame

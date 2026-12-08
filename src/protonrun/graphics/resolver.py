@@ -33,6 +33,7 @@ GPU_KEYS = {
 ALIASES = {
     "gpu": GPU_KEYS,
     "dxvk_fps": {"DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"},
+    "vkd3d_fps": {"VKD3D_FRAME_RATE", "PROTON_FRAME_RATE", "DXVK_FRAME_RATE"},
     "dxvk_gpl": {"DXVK_CONFIG_FILE"},
     "vkd3d_log": {"VKD3D_LOG_FILE"},
     "nvapi": {"PROTON_FORCE_NVAPI", "PROTON_ENABLE_NVAPI", "DXVK_NVAPI_VKREFLEX"},
@@ -267,7 +268,7 @@ def resolve(
         host.umu_monitoring if backend == Backend.UMU else None,
     )
     values.update(mangoapp.configuration(options, monitoring))
-    values.update(translation.environment(options))
+    values.update(translation.environment(options, installation))
     if conflicting := values.keys() & occupied:
         raise ValueError(
             f"Graphics contribution conflicts with environment variable {min(conflicting)}"

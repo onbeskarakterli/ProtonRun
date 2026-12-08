@@ -33,6 +33,11 @@ REFERENCES = {
         "Reviewed bundled DXVK",
         "Other FPS limiters and external DXVK configuration",
     ),
+    "vkd3d_fps": (
+        VKD3D_SOURCE + "#frame-rate-limit",
+        "Reviewed bundled VKD3D-Proton; zero disables its positive override",
+        "Other FPS limiters and external frame-rate configuration",
+    ),
     "dxvk_gpl": (
         DXVK_SOURCE + "/dxvk.conf",
         "Reviewed DXVK; enabling needs the device extension",
