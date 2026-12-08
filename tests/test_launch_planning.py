@@ -140,3 +140,22 @@ def test_graphics_cannot_override_user_choice_or_backend_owned_value() -> None:
         compose({}, Environment((("DXVK_HUD", "devinfo"),)), {}, graphics=graphics)
     with pytest.raises(ValueError, match="not permitted"):
         compose({}, Environment(), {"DXVK_HUD": "backend"}, graphics=graphics)
+
+
+def test_direct_ge_protonfixes_uses_no_app_sentinel_for_digitless_root(
+    tmp_path: Path, ge_proton_11_17: Path
+) -> None:
+    (tmp_path / "steam.sh").touch()
+    install = validate_installation(ge_proton_11_17)
+    for root, expected in ((Path("/compat"), "0"), (Path("/compat/0"), None)):
+        command = direct.plan(
+            Executable.identify(tmp_path / "app.exe"),
+            LaunchSettings(backend=Backend.DIRECT),
+            install,
+            PrefixPaths(root, root / "pfx"),
+            {"PATH": os.defpath, "SteamAppId": "1234"},
+            tmp_path,
+        )
+        assert command.environment["STEAM_COMPAT_DATA_PATH"] == str(root)
+        assert command.environment.get("SteamAppId") == expected
+        assert "PROTONFIXES_DISABLE" not in command.environment

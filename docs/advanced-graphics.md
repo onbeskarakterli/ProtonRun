@@ -233,8 +233,14 @@ disable switches remain available through the existing settings.
 
 ## Gamescope
 
-Enable with `gamescope=on`. Advanced switches require a detected 3.16-series
-host version, a nested display endpoint and observed hardware Vulkan.
+Enable with `gamescope=on`. Gamescope needs a nested display endpoint
+and observed hardware Vulkan. When advanced settings are requested, ProtonRun
+runs the selected executable's `--help` once and checks each required switch
+and each requested scaler or filter value. A successful help probe is valid
+with or without a reported version. Missing switches or values limit only
+the affected options. A failed probe or an unlisted set of allowed values
+leaves the affected capabilities unknown. Help confirms the command-line
+interface, so launch behavior still needs runtime validation.
 
 | Setting | Mapping |
 |---|---|

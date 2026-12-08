@@ -49,7 +49,12 @@ def host() -> Host:
         gpus,
         vulkan,
         Display("wayland", ready, unknown, unknown),
-        Components("/tools/mangohud", None, "/tools/gamescope", "0.8.4", None, "3.16.15"),
+        Components(
+            mangohud="/tools/mangohud",
+            gamescope="/tools/gamescope",
+            mangohud_version="0.8.4",
+            gamescope_options={"--nested-width": (), "--nested-height": ()},
+        ),
         monitoring_slots=(DISCRETE, INTEGRATED),
     )
 

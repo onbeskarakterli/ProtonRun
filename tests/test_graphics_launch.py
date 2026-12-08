@@ -362,9 +362,7 @@ def test_pipeline_library_requires_device_extension(
     )
 
 
-def test_advanced_gamescope_requires_reviewed_wrapper(
-    graphics_host: Host, proton_tree: Path
-) -> None:
+def test_advanced_gamescope_requires_help_evidence(graphics_host: Host, proton_tree: Path) -> None:
     settings = GraphicsSettings((("gamescope", "on"), ("gamescope_window", "fullscreen")))
-    with pytest.raises(ValueError, match="recognized Gamescope"):
+    with pytest.raises(ValueError, match="Gamescope --help did not provide option evidence"):
         resolve(graphics_host, validate_installation(proton_tree), Backend.UMU, settings, set())

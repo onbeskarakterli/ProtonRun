@@ -83,7 +83,7 @@ REFERENCES = {
     **{
         key: (
             SCOPE_SOURCE,
-            "Gamescope on with observed 3.16 version",
+            "Gamescope on with required switches and choice values advertised by --help",
             "Integer scaling conflicts with FSR/NIS; only one FPS limiter",
         )
         for key in GAMESCOPE_KEYS

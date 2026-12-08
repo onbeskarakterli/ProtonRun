@@ -215,3 +215,16 @@ FPS appeared first, followed by GPU telemetry, VRAM, CPU, RAM, and the
 frametime graph. RAM and VRAM appeared once each. This confirms the layout
 behavior observed on that setup. Automatic UMU monitoring GPU resolution
 remains open. [UMU diagnostic path and limits](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)
+
+
+### Arch Linux compatibility follow-up
+
+The maintainer confirmed Direct Proton monitoring of the RX 7900 XT with
+a numeric compatibility root, UMU monitoring of the iGPU by PCI identity,
+independent rendering and monitoring selection, and custom MangoHud row
+ordering. The Witcher 3 DX12 activated HDR with native Wayland on GNOME.
+End-to-end HDR output has not been independently measured.
+
+The installed Gamescope 3.17.1 advertised all implemented advanced switches
+in its help output. Gamescope runtime validation remains pending. Automatic
+UMU monitoring GPU resolution remains an open release requirement.

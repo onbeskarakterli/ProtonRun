@@ -1,5 +1,6 @@
 """Command construction for prepared Valve-style Proton builds."""
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from shutil import which
@@ -47,7 +48,7 @@ def plan(
             host,
             settings.environment,
             {
-                "STEAM_COMPAT_DATA_PATH": str(root),
+                **compatibility_environment(installation, root),
                 "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_client.resolve(strict=True)),
             },
             graphics=graphics,
@@ -57,3 +58,12 @@ def plan(
 
 def client_available(path: Path) -> bool:
     return path.is_absolute() and (path / "steam.sh").is_file()
+
+
+def compatibility_environment(installation: Installation, root: Path) -> dict[str, str]:
+    environment = {"STEAM_COMPAT_DATA_PATH": str(root)}
+    # This release's ProtonFixes takes the last digit run from the path when
+    # no app ID exists. Zero is Proton's no-app default and keeps fixes enabled.
+    if installation.version == "GE-Proton11-17" and re.search(r"\d", str(root)) is None:
+        environment["SteamAppId"] = "0"
+    return environment

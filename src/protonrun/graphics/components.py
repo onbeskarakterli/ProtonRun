@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from shutil import which
 
+from protonrun.graphics.gamescope import help_options
+
 MANGOHUD_LAYERS = frozenset(
     {
         "VK_LAYER_MANGOHUD_overlay",
@@ -25,6 +27,7 @@ class Components:
     mangohud_version: str | None = None
     gamemode_version: str | None = None
     gamescope_version: str | None = None
+    gamescope_options: dict[str, tuple[str, ...]] | None = None
 
 
 def find(name: str, path: str) -> str | None:
@@ -32,12 +35,12 @@ def find(name: str, path: str) -> str | None:
     return str(Path(executable).absolute()) if executable else None
 
 
-def version(executable: str | None) -> str | None:
+def probe_output(executable: str | None, argument: str) -> str | None:
     if executable is None:
         return None
     try:
         process = subprocess.run(
-            [executable, "--version"],
+            [executable, argument],
             capture_output=True,
             timeout=2,
             check=True,
@@ -47,9 +50,11 @@ def version(executable: str | None) -> str | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    match = re.search(
-        r"\b[vV]?(\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?)\b", process.stdout + "\n" + process.stderr
-    )
+    return process.stdout + "\n" + process.stderr
+
+
+def parse_version(output: str | None) -> str | None:
+    match = re.search(r"\b[vV]?(\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?)\b", output or "")
     return match[1] if match else None
 
 
@@ -71,11 +76,23 @@ def components(
     if not versions:
         return Components(mango, gamemode, scope)
     requested = {"mangohud", "gamemode", "gamescope"} if versions is True else versions
+    scope_version, scope_options = scope_details(scope if "gamescope" in requested else None)
     return Components(
         mango,
         gamemode,
         scope,
-        version(mango) if "mangohud" in requested else None,
-        version(find("gamemoded", path)) if "gamemode" in requested else None,
-        version(scope) if "gamescope" in requested else None,
+        parse_version(probe_output(mango, "--version")) if "mangohud" in requested else None,
+        parse_version(probe_output(find("gamemoded", path), "--version"))
+        if "gamemode" in requested
+        else None,
+        scope_version,
+        scope_options,
     )
+
+
+def scope_details(executable: str | None) -> tuple[str | None, dict[str, tuple[str, ...]] | None]:
+    output = probe_output(executable, "--help")
+    if output is None:
+        return None, None
+    banner = next((line for line in output.splitlines() if "version" in line.lower()), None)
+    return parse_version(banner), help_options(output)

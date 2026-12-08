@@ -47,7 +47,23 @@ def graphics_host() -> Host:
         parse_summary(VULKAN),
         Display("wayland", ready, unknown, unknown),
         Components(
-            "/tools/mangohud", "/tools/gamemoderun", "/tools/gamescope", "0.8.4", "1.8.2", "3.16.15"
+            "/tools/mangohud",
+            "/tools/gamemoderun",
+            "/tools/gamescope",
+            "0.8.4",
+            "1.8.2",
+            "3.17.1",
+            {
+                **dict.fromkeys(
+                    (
+                        "--nested-width --nested-height --output-width --output-height --nested-refresh "
+                        "--framerate-limit --borderless --hide-cursor-delay --force-grab-cursor"
+                    ).split(),
+                    (),
+                ),
+                "--scaler": ("integer", "fit"),
+                "--filter": ("fsr", "nis"),
+            },
         ),
     )
 

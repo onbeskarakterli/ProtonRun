@@ -98,6 +98,14 @@ See [settings precedence](storage-and-profiles.md#identity-and-effective-setting
   adapter cannot certify ABI compatibility or an application's Steam
   runtime requirements. Use opt-in raw output to diagnose host loader
   failures. [Valve Proton 10.0 source](https://github.com/ValveSoftware/Proton/blob/e91ca2be0df2cef4c230cbbc0b86604d73a0bbf6/proton)
+- For a digitless compatibility path with GE-Proton11-17, Direct Proton
+  supplies `SteamAppId=0`, the no-app sentinel. The bundled ProtonFixes
+  checks that variable before extracting digits from the path. This avoids
+  the upstream `IndexError` without changing the prefix path. ProtonFixes
+  stays enabled and can still apply default fixes. Roots containing digits
+  retain the upstream fallback, and other Proton builds retain their
+  existing environment.
+  [Bundled ProtonFixes identity lookup](https://github.com/Open-Wine-Components/umu-protonfixes/blob/fbdf2cf6854cc5dc094f47a30b739f436da1ff7f/fix.py)
 - Both backends require a prepared bundled default prefix. Builds with
   legacy `dist` or SteamPipe fixup files remain discoverable with
   execution disabled, since the reviewed Proton scripts can modify those

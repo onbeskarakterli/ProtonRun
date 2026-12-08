@@ -26,11 +26,51 @@ GAMESCOPE_KEYS = (
 )
 
 
-def advanced_status(version: str | None) -> Capability:
-    if version is not None and re.fullmatch(r"3\.16\.\d+", version):
-        return Capability(State.SUPPORTED, "Gamescope 3.16 nested options are documented")
+def help_options(output: str) -> dict[str, tuple[str, ...]] | None:
+    flags = {}
+    for match in re.finditer(
+        r"^[ \t]*(?:-[A-Za-z0-9?],[ \t]*)?(--[a-z][a-z0-9-]*)(?=[ \t]|$)([^\n]*)",
+        output,
+        re.MULTILINE,
+    ):
+        flag, description = match.groups()
+        values = re.search(r"\(([a-z][a-z0-9_-]*(?:[ \t]*,[ \t]*[a-z][a-z0-9_-]*)*)\)", description)
+        flags[flag] = tuple(value.strip() for value in values[1].split(",")) if values else ()
+    return flags or None
+
+
+def required_flags(key: str, value: str | None) -> tuple[str, ...]:
+    if key in RESOLUTION_FLAGS:
+        return RESOLUTION_FLAGS[key]
+    if key == "gamescope_window":
+        return WINDOW_FLAGS[value] if value is not None else ("--fullscreen", "--borderless")
+    if key == "gamescope_cursor_grab":
+        return ("--force-grab-cursor",)
+    return (OPTION_FLAGS[key],)
+
+
+def advanced_status(
+    flags: dict[str, tuple[str, ...]] | None, key: str, value: str | None = None
+) -> Capability:
+    required = required_flags(key, value)
+    if not required:
+        return Capability(State.SUPPORTED, "Windowed mode adds no Gamescope switch")
+    if flags is None:
+        return Capability(State.UNKNOWN, "Gamescope --help did not provide option evidence")
+    if missing := tuple(flag for flag in required if flag not in flags):
+        return Capability(State.UNSUPPORTED, f"Gamescope --help omits {', '.join(missing)}")
+    if key in {"gamescope_scaler", "gamescope_filter"}:
+        return choice_status(required[0], flags[required[0]], value)
+    return Capability(State.SUPPORTED, "Required switches observed in Gamescope --help")
+
+
+def choice_status(flag: str, advertised: tuple[str, ...], value: str | None) -> Capability:
+    if not advertised:
+        return Capability(State.UNKNOWN, f"Gamescope --help does not enumerate values for {flag}")
+    if value is not None and value not in advertised:
+        return Capability(State.UNSUPPORTED, f"Gamescope --help does not advertise {flag} {value}")
     return Capability(
-        State.UNKNOWN, "Advanced switches require a recognized Gamescope 3.16 version"
+        State.SUPPORTED, f"Gamescope --help advertises {flag}: {', '.join(advertised)}"
     )
 
 

@@ -123,16 +123,22 @@ def report(host: Host, installation: Installation, backend: Backend) -> dict[str
 def integration_status(host: Host) -> dict[str, Capability]:
     result = {name: component_status(host, name) for name in COMPONENTS}
     scope = result["gamescope"]
-    if scope.state == State.SUPPORTED:
-        scope = gamescope.advanced_status(host.components.gamescope_version)
     return (
         result
         | dict.fromkeys(
             hud.MANGO_KEYS,
             hud.mango_customization(result["mangohud"], host.components.mangohud_version),
         )
-        | dict.fromkeys(gamescope.GAMESCOPE_KEYS, scope)
+        | {key: gamescope_option(host, scope, key) for key in gamescope.GAMESCOPE_KEYS}
     )
+
+
+def gamescope_option(
+    host: Host, base: Capability, key: str, value: str | None = None
+) -> Capability:
+    if base.state != State.SUPPORTED:
+        return base
+    return gamescope.advanced_status(host.components.gamescope_options, key, value)
 
 
 def component_status(host: Host, name: str) -> Capability:
@@ -201,6 +207,8 @@ def option_status(
     key: str,
     value: str,
 ) -> Capability:
+    if key in gamescope.GAMESCOPE_KEYS:
+        return gamescope_option(host, decisions["gamescope"], key, value)
     if key == "allow_dual_hud":
         return Capability(State.SUPPORTED, "Both overlays explicitly authorized")
     if key == "dxvk_gpl" and value == "on" and decisions[key].state == State.SUPPORTED:
