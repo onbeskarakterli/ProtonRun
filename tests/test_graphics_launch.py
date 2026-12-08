@@ -108,7 +108,7 @@ def test_known_proton_options_and_experimental_hdr(
         ((("wayland", "on"),), set(), "no PROTON_ENABLE_WAYLAND contract"),
         ((("dxvk_hud", "fps"),), {"DXVK_HUD"}, "conflicts"),
         ((("gamescope", "on"), ("gamemode", "on")), set(), "clears GameMode preload"),
-        ((("gamescope", "on"), ("mangohud", "on")), set(), "unverified"),
+        ((("gamescope", "on"), ("mangohud", "on")), set(), "executable missing"),
     ],
 )
 def test_invalid_graphics_requests_fail_before_launch(

@@ -7,7 +7,7 @@ from pathlib import Path
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
-from protonrun.graphics import gamescope, hud, mango, mango_inventory, translation
+from protonrun.graphics import gamescope, hud, mango, mango_inventory, mangoapp, translation
 from protonrun.graphics.activation import active_options
 from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
@@ -95,7 +95,12 @@ def observe(
     )
 
 
-def report(host: Host, installation: Installation, backend: Backend) -> dict[str, Capability]:
+def report(
+    host: Host,
+    installation: Installation,
+    backend: Backend,
+    options: Mapping[str, str] | None = None,
+) -> dict[str, Capability]:
     result = contracts(installation)
     if host.display.wayland.state != State.SUPPORTED and result["wayland"].state == State.SUPPORTED:
         result["wayland"] = host.display.wayland
@@ -112,6 +117,7 @@ def report(host: Host, installation: Installation, backend: Backend) -> dict[str
             State.UNSUPPORTED, "UMU 1.4.4 clears GameMode preload inside Gamescope"
         )
     result.update(integration_status(host))
+    result.update(mangoapp.capabilities(host.components, result["gamescope"], options or {}))
     result["backend"] = (
         Capability(State.SUPPORTED, f"Installation advertises {backend.value}")
         if backend in installation.backends
@@ -171,20 +177,16 @@ def check_conflicts(options: dict[str, str], occupied: set[str], backend: Backen
         if conflicting:
             raise ValueError(f"{key} conflicts with environment variable {min(conflicting)}")
     check_graphics_combination(options)
+    mangoapp.check_conflicts(options, occupied)
     hud.check_overlays(options, occupied)
     hud.check_limiters(options, occupied)
 
 
 def check_graphics_combination(options: dict[str, str]) -> None:
     if options.get("gamescope") == "on" and (
-        options.get("wayland") == "on"
-        or options.get("mangohud") == "on"
-        or "gpu" in options
-        or options.get("hdr") == "experimental"
+        options.get("wayland") == "on" or "gpu" in options or options.get("hdr") == "experimental"
     ):
-        raise ValueError(
-            "Gamescope with native Wayland, typed GPU selection or MangoHud is unverified"
-        )
+        raise ValueError("Gamescope with native Wayland, typed GPU selection or HDR is unverified")
     if options.get("wined3d") == "on" and incompatible_with_wined3d(options):
         raise ValueError(
             "WineD3D conflicts with the DXVK HUD, performance options or experimental HDR"
@@ -245,7 +247,7 @@ def resolve(
         and options.get("gamemode") == "on"
     ):
         raise ValueError("UMU clears GameMode preload inside Gamescope")
-    decisions = report(host, installation, backend)
+    decisions = report(host, installation, backend, options)
     require("backend", decisions["backend"])
     values = {}
     for key, value in options.items():
@@ -264,7 +266,7 @@ def resolve(
         host.monitoring_slots,
         host.umu_monitoring if backend == Backend.UMU else None,
     )
-    values.update(hud.mango_config(options, monitoring.index if monitoring else None))
+    values.update(mangoapp.configuration(options, monitoring))
     values.update(translation.environment(options))
     if conflicting := values.keys() & occupied:
         raise ValueError(
@@ -296,7 +298,7 @@ def environment_option(key: str, value: str) -> dict[str, str]:
 
 
 def wrapper_arguments(available: Components, options: dict[str, str]) -> tuple[str, ...]:
-    switches = gamescope.arguments(options)
+    switches = (*gamescope.arguments(options), *mangoapp.arguments(options))
     scope = (available.gamescope, *switches, "--") if options.get("gamescope") == "on" else ()
     gamemode = (available.gamemode,) if options.get("gamemode") == "on" else ()
     return tuple(word for word in (*scope, *gamemode) if word is not None)

@@ -67,3 +67,85 @@ Proton, GTK, GPU, desktop, native-package, and About dialog checks require
 implementation and representative systems. External documentation URLs are
 reviewed separately. CI checks repository-relative links and heading anchors
 without relying on remote documentation hosts.
+
+
+## Phase 4 development status
+
+Phase 4 implements hardware and session discovery, typed launch settings,
+capability reporting and read-only launch planning for the development CLI.
+The scoped settings cover Wayland and HDR, DXVK and VKD3D diagnostics,
+WineD3D, synchronization, shader caching, HUDs, frame caps, GameMode, and
+Gamescope. Results are specific to the tested tool, build, game, and system.
+See [maintainer-confirmed Arch Linux results](development-graphics.md#arch-linux-compatibility-follow-up).
+
+The Phase 4 closeout reviews the implementation, tests, documentation,
+dependency boundaries, package requirements, and canonical metadata
+against the Definition of Done. Portable quality gates cover the
+implementation. The hardware evidence covers the configurations listed
+in the validation record. These items remain open:
+
+- Automatic UMU monitoring GPU resolution is a
+  [v0.1.0 release requirement](product-specification.md#graphics-and-performance),
+  including when the container inventory differs from the host.
+- End-to-end HDR output still needs independent verification.
+- The intermediate Gamescope output buffer has yet to be measured independently.
+- ProtonRun-managed MangoApp launch still needs a real-game check. The
+  maintainer confirmed FSR switching with an external Gamescope wrapper.
+
+The [product specification](product-specification.md) remains the release
+scope. FSR upscaling and upgrades, supported model selection, game frame
+generation and OptiScaler belong to the next graphics phase. The native
+GUI, desktop integration, Proton installation and rollback, and native
+packaging still have their own release acceptance work.
+
+## Proposed Phase 5 sequence
+
+1. **Verify upstream contracts.** Start with the existing
+   [upstream research](upstream-research.md). Verify the selected releases,
+   integrity and licensing evidence, file-write behavior, supported hardware,
+   and title/API requirements. Separate fullscreen scaling, temporal
+   upscaling, model selection, and frame generation in the capability model.
+2. **Add the Proton-native adapter.** Resolve fullscreen FSR and compatible
+   GE-Proton FSR upgrades, keeping DLL acquisition with GE. Default to automatic
+   model selection. Offer explicit models only when the runtime, resolved DLL,
+   selected device and driver support them. Report requested versus resolved
+   versions when upstream can fall back.
+3. **Establish shared transaction operations.** Implement verified acquisition,
+   safe extraction, locking, ownership and conflict detection, explicitly
+   authorized changes, and recovery before exposing installation or update
+   operations. Use the existing filesystem primitives and the
+   [component safety requirements](architecture.md#component-and-user-data-safety).
+4. **Add the OptiScaler adapter.** Let the provider describe the supported
+   upstream release, proxy, configuration, and bundled components. Implement
+   install, configuration, update, and rollback through the shared operations.
+   Evaluate frame generation separately for applicable titles and APIs. Assign
+   one provider to overlapping hooks unless a combination has a verified
+   loading and recovery contract.
+5. **Validate the integrated paths.** Use synthetic failure and concurrency
+   tests for transactions. Use representative games, GPU/driver combinations,
+   and each supported backend for runtime checks. Record actual module origin,
+   upscaling or frame-generation activation, fallback behavior, and cleanup.
+
+### Phase 5 module boundaries and acceptance
+
+Core owns typed preferences, capability decisions and operation plans.
+Provider adapters interpret upstream contracts and emit launch contributions
+or file plans. Shared infrastructure owns filesystem, download, locking and
+recovery primitives. Storage persists versioned preferences and ownership
+records. Entry points assemble the adapters, present previews, obtain
+authorization and invoke operations. Launch adapters retain backend-specific
+environment validation and supervision.
+
+- A read-only preview identifies the provider, planned environment or file
+  changes, conflicts, and unsupported or unknown combinations.
+- Runtime verification demonstrates the expected upscaler, model and frame
+  generation behavior independently on each combination marked supported.
+  RDNA 3 INT8 and experimental model paths have separate evidence.
+- Explicit authorization precedes file modification. Tests cover tampering,
+  unsafe extraction, interrupted operations, concurrent requests, and rollback
+  that restores originals while preserving unrelated game files.
+- Anti-cheat titles never receive automatically enabled DLL modifications.
+  Overlapping providers are rejected unless the combination is verified.
+- Existing Phase 4 settings and launch behavior remain compatible. The full
+  portable suite, architecture gates, and affected packaging checks pass.
+  Hardware-only outcomes and unverified combinations are recorded separately.

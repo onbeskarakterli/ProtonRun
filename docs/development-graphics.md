@@ -77,7 +77,7 @@ variables stop an explicit typed choice rather than silently overriding it.
 | `wined3d` | `on` or `off` using `PROTON_USE_WINED3D`. The fallback conflicts with an enabled DXVK HUD, DXVK frame cap, or experimental HDR. |
 | `esync`, `fsync`, `ntsync` | `off` uses each verified Proton disable switch. Automatic mode leaves synchronization to the selected build. The host report records whether `/dev/ntsync` is visible. |
 | `shader_cache` | `on` or `off` for the Mesa disk shader cache, via `MESA_SHADER_CACHE_DISABLE`. Requires a verified Mesa target or unambiguous all-Mesa Vulkan inventory. |
-| `mangohud` | `on` or `off` via `MANGOHUD`. Enable requires a host executable and observed Vulkan layer. |
+| `mangohud` | `on` or `off`. Standard launches use a host MangoHud executable and Vulkan layer. Gamescope launches use the host MangoApp executable and advertised `--mangoapp` support. |
 | `gamemode`, `gamescope` | `on` or `off`. Enable requires an installed wrapper. Nested Gamescope also needs a Wayland socket or an indicated X11 endpoint, plus observed hardware Vulkan. |
 
 Graphics contracts were reviewed against GE-Proton11-17 and Valve Proton 10.0.
@@ -113,7 +113,8 @@ described under [Arch Linux validation](#arch-linux-validation).
 [MangoHud 0.8.4 layer manifest](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/mangohud.json.in)
 
 Gamescope combined with typed GPU
-selection, native Wayland or MangoHud is blocked pending a verified contract.
+selection or native Wayland is blocked pending a verified contract. The
+Gamescope overlay uses [MangoApp](advanced-graphics.md#mangoapp-in-gamescope).
 With UMU 1.4.4, Gamescope plus GameMode is rejected because UMU deliberately
 clears `LD_PRELOAD` in a Gamescope session. Detection checks host tools and
 best-effort version output. Daemon access, container visibility and actual
@@ -147,7 +148,7 @@ devices. The Radeon RX 7900 XT (RDNA 3) was at `0000:03:00.0`. The Ryzen 7
 7800X3D integrated GPU (RDNA 2) was at `0000:18:00.0`. The Vulkan loader
 and both devices reported API version 1.4.363. Both devices reported RADV driver version 26.3.1. ProtonRun detected a GNOME
 Wayland socket. MangoHud 0.8.4 was installed. The NTSync kernel module was
-available but unloaded, and GameMode and Gamescope were absent.
+available but unloaded. GameMode and Gamescope were absent during that initial run.
 
 UMU launched successfully with the RX 7900 XT explicitly selected. The
 full DXVK HUD was visible and the DXVK 60 FPS limit took effect. Launches
@@ -184,10 +185,9 @@ override restored normal visibility toggling.
 
 One preset transition showed overlapping text and missing numerical values.
 Position switching sometimes took two or three presses. The causes of those
-observations are still undetermined. Gamescope was absent on the test system,
-so its real-game behavior remains unverified. Physical rendering GPU
-selection, native Wayland protocol usage, and end-to-end HDR remain
-independently unverified.
+observations are still undetermined. The later tests below cover the
+compact typed layout and Gamescope. Physical rendering GPU selection and
+native Wayland protocol usage were not independently instrumented.
 
 
 ### MangoHud GPU filtering observations
@@ -204,8 +204,7 @@ cause of the observed telemetry loss remains unknown.
 [PCI and index filters](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h)
 
 Portable tests cover the PCI-to-index mapping and the UMU command environment.
-Real-game validation of ProtonRun's model-name selection with the recorded
-log remains pending. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
+The maintainer later confirmed UMU iGPU selection by model name using the recorded inventory. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
 
 
 ### Compact MangoHud layout validation
@@ -219,12 +218,29 @@ remains open. [UMU diagnostic path and limits](advanced-graphics.md#umu-mapping-
 
 ### Arch Linux compatibility follow-up
 
-The maintainer confirmed Direct Proton monitoring of the RX 7900 XT with
-a numeric compatibility root, UMU monitoring of the iGPU by PCI identity,
-independent rendering and monitoring selection, and custom MangoHud row
-ordering. The Witcher 3 DX12 activated HDR with native Wayland on GNOME.
-End-to-end HDR output has not been independently measured.
+| Area | Maintainer-confirmed result |
+|---|---|
+| Direct Proton | MangoHud monitored the RX 7900 XT. GE-Proton11-17 launched successfully with a digitless compatibility root after the ProtonFixes correction. |
+| UMU | MangoHud monitored the Ryzen iGPU selected by PCI identity with the recorded inventory diagnostic. Rendering and monitoring selection worked independently. |
+| MangoHud layout | Custom ordering and the compact layout worked. The overlay displayed the selected rows without duplication. |
+| Native Wayland and HDR | The Witcher 3 DX12 detected and activated HDR under native Wayland on GNOME. The display's end-to-end HDR output was not independently measured. |
+| GNOME scaling | At 125% scaling, the game saw 3072×1728 under XWayland and the full 3840×2160 under native Wayland on the tested display. |
+| Gamescope 3.17.1 | The game launched with 1280×720 internal resolution and borderless mode. It reached 60 FPS with both nested refresh and framerate limit set to 60. |
 
-The installed Gamescope 3.17.1 advertised all implemented advanced switches
-in its help output. Gamescope runtime validation remains pending. Automatic
-UMU monitoring GPU resolution remains an open release requirement.
+### Gamescope and MangoApp follow-up
+
+With Gamescope 3.17.1 externally wrapped around ProtonRun, the maintainer
+tested The Witcher 3 DX12 on an RX 7900 XT under GNOME Wayland at 125%
+scaling. Native 4K ran at 28–29 FPS. Gamescope scaling from 1440p to 4K
+ran at approximately 41 FPS. MangoApp showed FSR activation and confirmed
+ON/OFF switching. FSR improved perceived detail, with no observed FPS
+difference from Linear at the same internal resolution. The Gamescope
+virtual display reported 2560×1440, and GNOME captured a 3840×2160
+screenshot. The intermediate Gamescope output buffer was not independently
+measured. `--force-grab-cursor` corrected relative mouse input.
+
+The maintainer also confirmed UMU iGPU selection by model name with the
+recorded inventory diagnostic. Automatic UMU monitoring GPU resolution
+remains an open v0.1.0 release requirement. HDR activation is confirmed,
+and end-to-end HDR output remains unmeasured.
+[UMU diagnostic and blocker](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)

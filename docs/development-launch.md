@@ -104,7 +104,8 @@ See [settings precedence](storage-and-profiles.md#identity-and-effective-setting
   the upstream `IndexError` without changing the prefix path. ProtonFixes
   stays enabled and can still apply default fixes. Roots containing digits
   retain the upstream fallback, and other Proton builds retain their
-  existing environment.
+  existing environment. The maintainer verified a successful GE-Proton11-17
+  launch with a digitless root on Arch Linux.
   [Bundled ProtonFixes identity lookup](https://github.com/Open-Wine-Components/umu-protonfixes/blob/fbdf2cf6854cc5dc094f47a30b739f436da1ff7f/fix.py)
 - Both backends require a prepared bundled default prefix. Builds with
   legacy `dist` or SteamPipe fixup files remain discoverable with

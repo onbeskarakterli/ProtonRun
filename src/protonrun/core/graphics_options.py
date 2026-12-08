@@ -129,6 +129,8 @@ OPTIONS = {
     "ntsync": Option(SYNC, "Disable NTSync", "choice", ("off",)),
     "shader_cache": Option(PERFORMANCE, "Mesa shader cache", "switch", ON_OFF),
     "mangohud": Option(MONITORING, "MangoHud overlay", "switch", ON_OFF),
+    "mangoapp_fsr": Option(MONITORING, "MangoApp FSR status", "switch", ON_OFF),
+    "mangoapp_resolution": Option(MONITORING, "MangoApp overlay resolution", "switch", ON_OFF),
     "mangohud_preset": Option(
         MONITORING, "MangoHud preset", "choice", ("fps", "basic", "performance", "custom")
     ),

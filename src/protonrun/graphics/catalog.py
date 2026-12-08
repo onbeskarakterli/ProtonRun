@@ -7,6 +7,7 @@ from protonrun.graphics.activation import dependencies
 from protonrun.graphics.gamescope import GAMESCOPE_KEYS
 from protonrun.graphics.hud import DXVK_STYLE, MANGO_KEYS
 from protonrun.graphics.mango import MONITORING_KEYS, SHORTCUT_FIELDS
+from protonrun.graphics.mangoapp import INDICATORS, OPTION_NOTES
 
 DXVK_SOURCE = "https://github.com/doitsujin/dxvk/blob/ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6"
 MANGO_SOURCE = "https://github.com/flightlessmango/MangoHud/blob/v0.8.4/data/MangoHud.conf"
@@ -65,12 +66,16 @@ REFERENCES = {
     ),
     "mangohud": (
         MANGO_SOURCE,
-        "Observed host executable and layer",
-        "Gamescope or undeclared dual overlay",
+        "MangoHud executable and layer, or MangoApp and Gamescope --mangoapp",
+        "External overlay settings or conflicting DXVK HUD",
     ),
     **{
         key: (DXVK_SOURCE + "/src/dxvk/hud/dxvk_hud.cpp", "Enabled DXVK HUD", "External DXVK_HUD")
         for key in DXVK_STYLE
+    },
+    **{
+        key: (SCOPE_SOURCE, "MangoApp and Gamescope --mangoapp", "External overlay settings")
+        for key in INDICATORS
     },
     **{
         key: (
@@ -137,5 +142,6 @@ def catalog() -> dict[str, dict[str, object]]:
                 "active_when": active.get(key, {}),
             }
             | provider_notes(key)
+            | ({"mangoapp_note": OPTION_NOTES[key]} if key in OPTION_NOTES else {})
         )
     return entries

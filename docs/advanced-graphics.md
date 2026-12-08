@@ -108,6 +108,34 @@ the upstream Right Shift + F9 FPS-metrics reset. No shortcuts are handled by
 ProtonRun itself.
 [MangoHud 0.8.4 defaults and parser](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay_params.cpp)
 
+### MangoApp in Gamescope
+
+Enable `gamescope=on` and `mangohud=on` to select MangoApp automatically.
+ProtonRun checks for `mangoapp` on PATH and for `--mangoapp` in the
+selected Gamescope executable's help. Gamescope starts its own overlay,
+and ProtonRun disables MangoHud injection in the game. A standard launch
+continues to use the MangoHud layer.
+
+MangoApp reuses presets, metric selection and ordering, style, and
+shortcuts. The shared controls include FPS, numeric frametime, its graph,
+and GPU and CPU telemetry. `mangoapp_fsr` and `mangoapp_resolution` are
+catalogue switches that default to on for MangoApp and can be set to off
+independently. The resolution indicator is MangoApp's display size. It
+does not measure an intermediate Gamescope output buffer.
+
+MangoApp rejects a positive `mangohud_fps`, Follow or Specific GPU
+monitoring, and the game GPU-name indicator. Use `gamescope_fps` for a
+compositor cap. Automatic and All monitoring remain available. Disable the
+DXVK HUD and remove external MangoHud environment overrides for typed
+MangoApp launches. Cursor capture remains a separate
+`gamescope_cursor_grab` control.
+
+The maintainer validated MangoApp with an external Gamescope wrapper on
+Arch Linux. ProtonRun-managed wrapper composition is covered by portable
+tests for both backends and awaits a real-game run.
+[Gamescope 3.17.1 options](https://github.com/ValveSoftware/gamescope/blob/3.17.1/src/main.cpp) ·
+[MangoApp configuration and telemetry](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/app/main.cpp)
+
 ### Monitoring GPU selection
 
 `hardware` lists each GPU's model, unique display label, PCI identity, device
@@ -254,8 +282,9 @@ interface, so launch behavior still needs runtime validation.
 
 Both backends receive Gamescope as an outer command with structured arguments
 before `--` and preserve game argument boundaries. Gamescope with native
-Wayland, experimental HDR, typed GPU selection, or regular MangoHud is
-blocked. UMU plus Gamescope plus GameMode remains blocked because UMU clears
+Wayland, experimental HDR, or typed rendering GPU selection is blocked.
+Monitoring uses MangoApp in this mode. UMU plus Gamescope plus GameMode
+remains blocked because UMU clears
 the GameMode preload. Direct Proton can retain GameMode as an inner wrapper.
 The Gamescope FSR filter is compositor scaling; it does not configure
 in-game FSR or replace game files.
@@ -297,9 +326,12 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend direct \
   --graphics gamescope_scaler=fit --graphics gamescope_filter=fsr "$exe"
 ```
 
-The launch plan omits sensitive environment values and game arguments. Actual
-Phase 4B overlay telemetry, frame limiting and scaling still need validation
-on the target system. [Maintainer’s existing Arch results](development-graphics.md#arch-linux-validation)
+The launch plan omits sensitive environment values and game arguments. The
+maintainer confirmed overlay telemetry, a Gamescope 720p borderless launch,
+and 60 FPS with matching nested refresh and cap. The example uses Gamescope
+FSR and an explicit output resolution. The maintainer verified FSR activation
+with an external Gamescope wrapper. Intermediate output resolution still needs
+independent measurement. [Maintainer’s existing Arch results](development-graphics.md#arch-linux-validation)
 
 
 ### Verify model-name selection on Arch Linux

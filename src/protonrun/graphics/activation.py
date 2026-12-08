@@ -2,7 +2,7 @@
 
 from protonrun.core.graphics import GraphicsSettings
 from protonrun.core.graphics_options import OPTIONS
-from protonrun.graphics import gamescope, hud
+from protonrun.graphics import gamescope, hud, mangoapp
 
 
 def dependencies() -> dict[str, dict[str, tuple[str, ...]]]:
@@ -10,6 +10,7 @@ def dependencies() -> dict[str, dict[str, tuple[str, ...]]]:
         key: {"mangohud": ("on",)} for key in hud.MANGO_KEYS
     }
     active.update({key: {"gamescope": ("on",)} for key in gamescope.GAMESCOPE_KEYS})
+    active.update({key: {"mangohud": ("on",), "gamescope": ("on",)} for key in mangoapp.INDICATORS})
     enabled_huds = tuple(value for value in OPTIONS["dxvk_hud"].values if value != "off")
     active.update({key: {"dxvk_hud": enabled_huds} for key in hud.DXVK_STYLE})
     active["dxvk_hud_items"] = {"dxvk_hud": ("custom",)}

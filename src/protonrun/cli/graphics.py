@@ -12,7 +12,7 @@ from protonrun.core.graphics_options import OPTIONS
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
 from protonrun.core.settings import Backend, LaunchSettings
-from protonrun.graphics import gpu_choices, mango, mango_inventory
+from protonrun.graphics import gpu_choices, mango, mango_inventory, mangoapp
 from protonrun.graphics.activation import active_options, inactive_keys
 from protonrun.graphics.catalog import catalog
 from protonrun.graphics.resolver import (
@@ -140,17 +140,23 @@ def observe_for_launch(
         for component in ("gamescope", "mangohud", "gamemode")
         if preferences.get(component) == "on"
     )
-    versions = frozenset(
+    return observe(
+        os.environ,
+        detailed=preferences.get("dxvk_gpl") == "on",
+        versions=launch_probes(preferences, tools, named_monitor),
+        enabled_tools=tools,
+    )
+
+
+def launch_probes(
+    preferences: dict[str, str], tools: frozenset[str], named_monitor: bool
+) -> frozenset[str]:
+    return frozenset(
         component
         for component in tools
         if any(key.startswith(component + "_") for key in preferences)
         or (component == "mangohud" and named_monitor)
-    )
-    return observe(
-        os.environ,
-        detailed=preferences.get("dxvk_gpl") == "on",
-        versions=versions,
-        enabled_tools=tools,
+        or (component == "gamescope" and mangoapp.enabled(preferences))
     )
 
 
@@ -206,7 +212,9 @@ def show_plan(
                 ),
                 "capabilities": {
                     name: asdict(value)
-                    for name, value in report(host, installation, settings.backend).items()
+                    for name, value in report(
+                        host, installation, settings.backend, active_options(settings.graphics)
+                    ).items()
                 },
                 "host": hardware_report(host),
             },

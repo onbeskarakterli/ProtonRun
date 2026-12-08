@@ -145,7 +145,11 @@ def check_limiters(options: dict[str, str], occupied: set[str]) -> None:
     if not active:
         return
     check_external_limiters(active, occupied, mango_disabled=options.get("mangohud") == "off")
-    if options.get("mangohud") == "on" and not MANGO_KEYS.intersection(options):
+    if (
+        options.get("mangohud") == "on"
+        and options.get("gamescope") != "on"
+        and not MANGO_KEYS.intersection(options)
+    ):
         raise ValueError("FPS limiter with MangoHud requires explicit typed overlay configuration")
 
 
