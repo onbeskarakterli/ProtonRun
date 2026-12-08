@@ -111,6 +111,12 @@ OPTIONS = {
     "fsr4_upgrade": Option(
         COMPATIBILITY, "Native Proton FSR 4 upgrade", "switch", ON_OFF, default="off"
     ),
+    "fsr4_model": Option(
+        COMPATIBILITY, "FSR 4 model", "choice", ("auto", "fp8", "int8", "int8_lite", "int8_rdna2")
+    ),
+    "fsr4_indicator": Option(
+        DIAGNOSTICS, "Proton FSR 4 indicator", "switch", ON_OFF, default="off"
+    ),
     "vkd3d_fps": Option(PERFORMANCE, "VKD3D frame cap", "integer", bounds=("0", "1000")),
     "dxvk_gpl": Option(PERFORMANCE, "DXVK graphics pipeline library override", "choice", ON_OFF),
     "dxvk_log": Option(

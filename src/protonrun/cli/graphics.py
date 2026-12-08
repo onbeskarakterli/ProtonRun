@@ -13,7 +13,7 @@ from protonrun.core.graphics_options import OPTIONS
 from protonrun.core.installations import Installation
 from protonrun.core.prefixes import PrefixPaths
 from protonrun.core.settings import Backend, LaunchSettings
-from protonrun.graphics import gpu_choices, mango, mango_inventory, mangoapp
+from protonrun.graphics import fsr4_models, gpu_choices, mango, mango_inventory, mangoapp
 from protonrun.graphics.activation import active_options, inactive_keys
 from protonrun.graphics.catalog import catalog
 from protonrun.graphics.resolver import (
@@ -139,7 +139,7 @@ def observe_for_launch(
     )
     return observe(
         os.environ,
-        detailed=preferences.get("dxvk_gpl") == "on",
+        detailed=preferences.get("dxvk_gpl") == "on" or fsr4_models.MODEL in preferences,
         versions=launch_probes(preferences, tools, named_monitor),
         enabled_tools=tools,
     )
@@ -165,12 +165,15 @@ def plan(
 ) -> GraphicsPlan:
     if host is None:
         return GraphicsPlan()
+    effective = dict(environment) | dict(settings.environment.entries)
     return resolve(
         host,
         installation,
         settings.backend,
         settings.graphics,
-        set(environment) | {name for name, _ in settings.environment.entries},
+        set(effective),
+        dxil=effective.get(fsr4_models.DXIL),
+        disabled_extensions=effective.get(fsr4_models.DISABLED_EXTENSIONS, ""),
     )
 
 
@@ -216,7 +219,13 @@ def show_plan(
                 "capabilities": {
                     name: asdict(value)
                     for name, value in report(
-                        host, installation, settings.backend, active_options(settings.graphics)
+                        host,
+                        installation,
+                        settings.backend,
+                        active_options(settings.graphics),
+                        disabled_extensions=command.environment.get(
+                            fsr4_models.DISABLED_EXTENSIONS, ""
+                        ),
                     ).items()
                 },
                 "host": hardware_report(host),

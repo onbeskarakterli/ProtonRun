@@ -112,8 +112,16 @@ The [native FSR 4 launch option](development-graphics.md#native-proton-fsr-4-upg
 uses the installed Proton runtime and its default model. The GE-Proton11-17
 interface was reviewed on 2026-12-08. Local tests exercise the UMU and Direct
 command environments. Live title activation, the resolved DLL and model, and
-GPU and driver combinations still need runtime validation. Phase 5C will
-evaluate explicit model selection.
+GPU and driver combinations still need runtime validation.
+
+## Phase 5C native FSR 4 models
+
+[Model selection and the typed indicator](development-graphics.md#native-fsr-4-model-and-indicator)
+extend the native upgrade path. The GE-Proton11-17 Wine and pinned
+dxil-spirv interfaces were reviewed on 2026-12-08. Local tests exercise
+native and emulated paths with synthetic runtime and GPU evidence.
+Real model activation, driver and title compatibility, and the DLL
+resolved during a launch still need verification.
 
 ## Proposed Phase 5 sequence
 

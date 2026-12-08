@@ -31,6 +31,9 @@ class PhysicalDevice:
     api_version: str | None
     driver_version: str | None
     extensions: tuple[str, ...] | None = None
+    cooperative_matrix: bool | None = None
+    float16: bool | None = None
+    float8_matrix: bool | None = None
 
     @property
     def acceleration(self) -> str:
@@ -155,4 +158,15 @@ def device_extensions(device: PhysicalDevice, block: str) -> PhysicalDevice:
         return device
     section = extensions.partition("VkQueueFamilyProperties")[0]
     values = tuple(sorted(set(re.findall(r"^\s*(VK_\w+)\s+:", section, re.M))))
-    return replace(device, extensions=values or None)
+    return replace(
+        device,
+        extensions=values or None,
+        cooperative_matrix=feature(block, "cooperativeMatrix"),
+        float16=feature(block, "shaderFloat16"),
+        float8_matrix=feature(block, "shaderFloat8CooperativeMatrix"),
+    )
+
+
+def feature(block: str, name: str) -> bool | None:
+    values = set(re.findall(rf"^\s*{name}\s*=\s*(true|false)\s*$", block, re.M))
+    return {"true"} == values if len(values) == 1 else None

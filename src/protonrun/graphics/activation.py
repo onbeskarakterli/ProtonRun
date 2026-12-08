@@ -2,7 +2,7 @@
 
 from protonrun.core.graphics import GraphicsSettings
 from protonrun.core.graphics_options import OPTIONS
-from protonrun.graphics import fsr4, gamescope, hud, mangoapp
+from protonrun.graphics import fsr4, fsr4_models, gamescope, hud, mangoapp
 
 
 def dependencies() -> dict[str, dict[str, tuple[str, ...]]]:
@@ -17,6 +17,8 @@ def dependencies() -> dict[str, dict[str, tuple[str, ...]]]:
     active["mangohud_items"]["mangohud_preset"] = ("custom",)
     active["mangohud_gpu"]["mangohud_gpu_mode"] = ("specific",)
     active["allow_dual_hud"] = {"dxvk_hud": enabled_huds, "mangohud": ("on",)}
+    for key in (fsr4_models.MODEL, fsr4_models.INDICATOR):
+        active[key] = {fsr4.OPTION: ("on",)}
     return active
 
 

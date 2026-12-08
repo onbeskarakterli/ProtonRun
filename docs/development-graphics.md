@@ -31,7 +31,7 @@ controls ProtonRun's opt-in request only.
 
 GE-Proton11-17 consumes `PROTON_FSR4_UPGRADE=1` and calls its bundled
 ProtonFixes upscaler setup before running the game. The value `1` selects the
-manifest default `amdxcffx64.dll`, and the runtime chooses the model.
+manifest default `amdxcffx64.dll`, and the runtime chooses the model unless an active typed model override is set.
 ProtonRun reads the installed Proton script and ProtonFixes sources to verify
 the interface. It neither executes a capability probe nor uses a version
 allowlist. The same contribution goes to UMU and Direct Proton through
@@ -71,8 +71,87 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
 
 Enable FSR upscaling in the game and look for an FSR 4 indication in the
 upscaling watermark during gameplay. A plan, a downloaded DLL, or a ProtonFixes
-setup message alone cannot establish activation. Explicit model selection,
-OptiScaler, and Frame Generation are outside Phase 5B.
+setup message alone cannot establish activation. OptiScaler and Frame Generation remain outside the native upgrade integration.
+
+## Native FSR 4 model and indicator
+
+`fsr4_model` and `fsr4_indicator` persist per profile and apply only with
+`fsr4_upgrade=on`. The default model is `auto`, which leaves selection to
+the runtime. The indicator defaults to off. Turning it on uses
+`PROTON_FSR4_INDICATOR=1` when the installed Proton script exposes the
+watermark switch. GE's switch enables both upscaling and frame-generation
+watermarks. It does not turn on frame generation.
+
+GE-Proton11-17's Wine accepts `FSR4_MODEL` and falls back to
+`PROTON_FSR4_MODEL` when the first is absent or empty. The override is
+applied only to AMD devices. ProtonRun sets the canonical `FSR4_MODEL`
+after inspecting the installed Wine module for the interface. It also
+checks installed Wine and VKD3D for the RDNA 3 emulation interface before
+setting the workaround. These read-only binary checks establish interface
+evidence for the reviewed x86_64 layout. They cannot prove that a game
+loads those modules or uses the requested model.
+[GE model selection patch](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/patches/proton/fsr4-model-select.patch) ·
+[GE INT8 and FP8 reporting patch](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/patches/proton/fsr4-model-int8-without-emulated-fp8.patch) ·
+[Pinned dxil-spirv configuration](https://github.com/HansKristian-Work/dxil-spirv/blob/7ce4a2d2aae92fd4a078c10a59178bafa0668af0/dxil_converter.cpp)
+
+| Model | Compatibility decision |
+| --- | --- |
+| `auto` | No model override. Native FSR 4 retains upstream selection. |
+| `fp8` | Host-native FP8 evidence comes from Vulkan FP8 cooperative matrices. RDNA 3 can request emulation with the installed interfaces and observed RADV FP16 cooperative matrices. RDNA 2 without native FP8 cannot use this path. |
+| `int8` | Requests the native integer model. The reviewed provider prefers native FP8 when it is reported, including the normal RDNA 4 FP8 path, so ProtonRun rejects the incompatible INT8 request when it observes native FP8. The check accounts for explicit VKD3D extension masks. |
+| `int8_lite` | Requests the INT8 Lite model and requires an FSR DLL version of at least 4.1.2. |
+| `int8_rdna2` | Requests the RDNA 2 integer model. The driver and game must still support it. |
+
+GPU evidence comes from host PCI/sysfs architecture and Vulkan driver and
+feature observations. Select the rendering GPU by PCI when several GPUs
+are exposed. ProtonRun leaves an ambiguous or unrecognized GPU combination
+unknown and avoids guessing an emulation path. Observed FP8 or emulation
+capabilities do not prove that the selected device or feature is available
+inside UMU or used by the title. Explicit overrides are rejected for
+observed non-AMD rendering GPUs since the reviewed Wine path ignores them.
+
+Only an active `int8_lite` request with a recognized interface checks
+the upstream manifest, using a bounded HTTPS metadata read. ProtonRun
+uses the last stable entry, matching ProtonFixes' default policy, and
+rejects an observed default older than 4.1.2 or a manifest with no stable
+DLL. Unreachable or unrecognized metadata leaves the requirement unknown
+and the request produces a warning. The manifest can change before Proton
+launches, and the loaded DLL version remains unverified. Capability
+inspection downloads no DLL and writes no cache.
+[ProtonFixes manifest resolver](https://github.com/open-wine-components/umu-protonfixes/blob/fbdf2cf6854cc5dc094f47a30b739f436da1ff7f/upscalers.py) ·
+[Upstream manifest](https://loathingkernel.github.io/proton-upscalers/manifest.json)
+
+The plan separates the requested model, Wine model interface,
+`fsr4_model_hardware`, `fsr4_model_emulation`, `fsr4_model_dll`, and
+`fsr4_activation`. An unrecognized model interface or unverified required
+emulation skips the model override with a warning. The native upgrade
+request can still proceed. External model or watermark settings that
+conflict with typed settings are reported by name. Unrelated
+`DXIL_SPIRV_CONFIG` values are preserved. When FP8 emulation is selected,
+the reviewed runtime needs the exact value `wmma_rdna3_workaround`.
+An identical external value is reused. A different value produces a
+conflict because adding a token would break the runtime's exact match.
+
+For an RDNA 3 live comparison, set `pci` to the rendering GPU's PCI
+address from `protonrun hardware` and reuse the `proton` and `exe` variables
+from above. Run once per model with fresh compatibility data. Add
+`--plan` before `"$exe"` to inspect the environment before a live launch.
+For Direct Proton, use `--backend direct --steam-client "$steam"` and a fresh
+scratch directory.
+
+```bash
+scratch="$(mktemp -d)"
+for model in int8 fp8; do
+  PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+    --managed-prefix --compat-root "$scratch/$model" --proton "$proton" \
+    --graphics "gpu=$pci" --graphics fsr4_upgrade=on \
+    --graphics "fsr4_model=$model" --graphics fsr4_indicator=on "$exe"
+done
+```
+
+Enable FSR in the game and record the watermark and any runtime evidence
+that distinguishes the actual loaded model. A visible FSR 4 watermark
+alone confirms the upscaler in that session, but may not identify its model.
 
 ## Evidence and limits
 

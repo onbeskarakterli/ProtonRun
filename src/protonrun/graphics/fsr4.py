@@ -6,7 +6,9 @@ from collections.abc import Mapping
 from protonrun.core.graphics import Capability, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend
+from protonrun.graphics import fsr4_models
 from protonrun.graphics.contracts import entry_point
+from protonrun.graphics.hardware import Gpu
 from protonrun.graphics.vulkan import PhysicalDevice, Vulkan
 
 OPTION = "fsr4_upgrade"
@@ -22,7 +24,6 @@ CONFLICTS = {
     "FSR4_UPGRADE",
     "FSR4_MODEL",
     "PROTON_FSR4_MODEL",
-    "DXIL_SPIRV_CONFIG",
     "WINE_UPSCALER_REPLACE",
     "WINE_OPTISCALER_NAME",
     "WINEDLLOVERRIDES",
@@ -90,12 +91,16 @@ def decisions(
     installation: Installation,
     backend: Backend,
     vulkan: Vulkan,
+    gpus: tuple[Gpu, ...],
     devices: tuple[PhysicalDevice, ...],
     options: Mapping[str, str],
+    disabled_extensions: str,
 ) -> dict[str, Capability]:
     support = runtime(installation, backend)
     gpu = hardware(vulkan, devices, selected="gpu" in options)
-    return {
+    return fsr4_models.decisions(
+        installation, gpus, devices, options, support, disabled_extensions
+    ) | {
         OPTION: gpu
         if support.state == State.SUPPORTED and gpu.state == State.UNAVAILABLE
         else support,
@@ -107,9 +112,21 @@ def decisions(
     }
 
 
-def contribution(status: Capability, value: str | None) -> tuple[dict[str, str], tuple[str, ...]]:
-    if value != "on":
+def contribution(
+    status: dict[str, Capability], options: dict[str, str], occupied: set[str], dxil: str | None
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    upgrade = options.pop(OPTION, None)
+    model = options.pop(fsr4_models.MODEL, None)
+    indicator = options.pop(fsr4_models.INDICATOR, None)
+    if upgrade != "on":
         return {}, ()
-    if status.state == State.SUPPORTED:
-        return {VARIABLE: "1"}, ()
-    return {}, (f"FSR 4 upgrade skipped ({status.state.value}): {status.reason}",)
+    request = status[OPTION]
+    if request.state != State.SUPPORTED:
+        return {}, (f"FSR 4 upgrade skipped ({request.state.value}): {request.reason}",)
+    values, warnings = fsr4_models.environment(status, model, occupied, dxil)
+    if indicator == "on":
+        if status[fsr4_models.INDICATOR].state == State.SUPPORTED:
+            values["PROTON_FSR4_INDICATOR"] = "1"
+        else:
+            warnings.append(status[fsr4_models.INDICATOR].reason)
+    return {VARIABLE: "1"} | values, tuple(warnings)

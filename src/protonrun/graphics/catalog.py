@@ -18,6 +18,16 @@ GUIDE = "https://github.com/onbeskarakterli/ProtonRun/blob/dev/docs/development-
 
 # Rules describe provider prerequisites. The resolver applies them before launch.
 REFERENCES = {
+    "fsr4_model": (
+        PROTON_SOURCE,
+        "Native FSR 4 upgrade on; reviewed Wine override and model-specific GPU and DLL evidence",
+        "External model settings; FP8 emulation requires the exact DXIL workaround value",
+    ),
+    "fsr4_indicator": (
+        PROTON_SOURCE,
+        "Native FSR 4 upgrade on and Proton's FSR watermark interface",
+        "External FSR watermark controls",
+    ),
     "fsr4_upgrade": (
         PROTON_SOURCE,
         "Native FSR 4 interface in the installed Proton and ProtonFixes; host and game eligibility separate",

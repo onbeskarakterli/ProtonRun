@@ -9,6 +9,7 @@ from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
 from protonrun.graphics import (
     fsr4,
+    fsr4_models,
     gamescope,
     gpu_choices,
     hud,
@@ -42,6 +43,7 @@ GPU_KEYS = {
 ALIASES = {
     "gpu": GPU_KEYS,
     fsr4.OPTION: fsr4.CONFLICTS,
+    fsr4_models.INDICATOR: {"PROTON_FSR4_INDICATOR", "FSR_WATERMARK", "FSR_FG_WATERMARK"},
     "dxvk_fps": {"DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"},
     "vkd3d_fps": {"VKD3D_FRAME_RATE", "PROTON_FRAME_RATE", "DXVK_FRAME_RATE"},
     "dxvk_gpl": {"DXVK_CONFIG_FILE"},
@@ -112,6 +114,8 @@ def report(
     installation: Installation,
     backend: Backend,
     options: Mapping[str, str] | None = None,
+    *,
+    disabled_extensions: str = "",
 ) -> dict[str, Capability]:
     result = contracts(installation)
     if host.display.wayland.state != State.SUPPORTED and result["wayland"].state == State.SUPPORTED:
@@ -135,8 +139,10 @@ def report(
             installation,
             backend,
             host.vulkan,
+            host.gpus,
             selected_devices(host, preferences.get("gpu")),
             preferences,
+            disabled_extensions,
         )
     )
     result.update(mangoapp.capabilities(host.components, result["gamescope"], preferences))
@@ -258,6 +264,9 @@ def resolve(
     backend: Backend,
     graphics: GraphicsSettings,
     occupied: set[str],
+    *,
+    dxil: str | None = None,
+    disabled_extensions: str = "",
 ) -> GraphicsPlan:
     options = active_options(graphics)
     if not options:
@@ -269,9 +278,11 @@ def resolve(
         and options.get("gamemode") == "on"
     ):
         raise ValueError("UMU clears GameMode preload inside Gamescope")
-    decisions = report(host, installation, backend, options)
+    decisions = report(
+        host, installation, backend, options, disabled_extensions=disabled_extensions
+    )
     require("backend", decisions["backend"])
-    values, warnings = fsr4.contribution(decisions[fsr4.OPTION], options.pop(fsr4.OPTION, None))
+    values, warnings = fsr4.contribution(decisions, options, occupied, dxil)
     for key, value in options.items():
         if key == "gpu":
             status, variables = selection(value, host.gpus, host.vulkan)
