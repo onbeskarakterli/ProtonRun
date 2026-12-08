@@ -77,13 +77,14 @@ def mango_config(
     style = defaults | {key: value for key, value in options.items() if key in MANGO_FIELDS}
     fields = [f"{MANGO_FIELDS[key]}={value}" for key, value in style.items()]
     selector: tuple[str, ...] = (mango.pci_field(pci),) if pci is not None else ()
+    name_row: tuple[str, ...] = ()
     if pci is not None and label is not None:
         options = options | {"mangohud_gpu_name": "off"}
-        selector += (mango.label_field(label, pci),)
+        name_row = (mango.label_field(label, pci),)
     values = (
         "preset=-1",
         "legacy_layout=0",
-        *mango_channels(options, selected),
+        *mango_channels(options, selected, name_row),
         *fields,
         *mango.shortcuts(options),
         *selector,
@@ -91,7 +92,9 @@ def mango_config(
     return {"MANGOHUD_CONFIG": ",".join(values), "MANGOHUD_PRESETSFILE": "/dev/null"}
 
 
-def mango_channels(options: dict[str, str], selected: tuple[str, ...]) -> tuple[str, ...]:
+def mango_channels(
+    options: dict[str, str], selected: tuple[str, ...], name_row: tuple[str, ...]
+) -> tuple[str, ...]:
     enabled = set(selected)
     for row, details in MANGO_DETAILS.items():
         if enabled.intersection(details):
@@ -99,14 +102,17 @@ def mango_channels(options: dict[str, str], selected: tuple[str, ...]) -> tuple[
     # Override only MangoHud's enabled defaults. Other disabled rows are absent.
     default_on = ("fps", "frametime", "gpu_stats", "cpu_stats", "frame_timing")
     disabled = tuple(f"{item}=0" for item in default_on if item not in enabled)
-    return (*disabled, *ordered_channels(options, enabled))
+    return (*disabled, *ordered_channels(options, enabled, name_row))
 
 
-def ordered_channels(options: dict[str, str], enabled: set[str]) -> tuple[str, ...]:
+def ordered_channels(
+    options: dict[str, str], enabled: set[str], name_row: tuple[str, ...]
+) -> tuple[str, ...]:
     preferred = options["mangohud_order"].split(",") if "mangohud_order" in options else []
     order = dict.fromkeys((*preferred, *MANGO_ROWS))
-    channels = []
+    channels: list[str] = []
     for row in order:
+        channels.extend(name_row if row == "gpu_stats" else ())
         if row in enabled:
             channels.append(f"{row}=1")
         channels.extend(f"{item}=1" for item in MANGO_DETAILS.get(row, ()) if item in enabled)

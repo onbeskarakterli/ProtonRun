@@ -83,10 +83,11 @@ def pci_field(pci: str) -> str:
 
 
 def label_field(label: str, pci: str) -> str:
-    # gpu_text is tokenized a second time, without escape handling.
-    cleaned = label.translate({ord(","): " ", ord(":"): " ", ord("+"): " plus ", ord("\\"): "/"})
-    cleaned = "".join(character if character.isprintable() else " " for character in cleaned)
-    # The upstream environment parser stores the unescaped value in a 256-byte buffer.
-    bounded = " ".join(cleaned.split()).encode("utf-8", errors="replace")[:255]
-    value = bounded.decode("utf-8", errors="ignore").rstrip() or f"PCI {pci.replace(':', '-')}"
-    return "gpu_text=" + value.replace(";", r"\;").replace("=", r"\=")
+    cleaned = "".join(character if character.isprintable() else " " for character in label)
+    value = " ".join(cleaned.split()).replace("\\", "/") or f"PCI {pci.replace(':', '-')}"
+    # Leave room for the secondary font in a compact HUD. Keep the label
+    # separate from the telemetry cells even at narrow user-selected widths.
+    if len(value) > 28:
+        value = value[:27].rstrip() + "…"
+    escaped = "".join("\\" + character if character in ",:;=" else character for character in value)
+    return "custom_text=" + escaped

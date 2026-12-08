@@ -277,3 +277,10 @@ MangoHud correctly selected renderD129 for integrated GPU telemetry.
 Native `gpu_name` still displayed the RX 7900 XT. Setting `gpu_name=0`
 and `gpu_text=AMD iGPU` displayed the intended telemetry label. ProtonRun
 now derives the label from the selected PCI identity for either backend.
+
+
+The maintainer later observed a Ryzen CPU marketing name in the integrated
+GPU's Vulkan properties and long labels overlapping values in the compact
+HUD. ProtonRun now filters CPU/APU marketing names, falls back to PCI
+graphics evidence or a generic GPU label, and uses a separate text row.
+Live layout verification of the revised label is pending.

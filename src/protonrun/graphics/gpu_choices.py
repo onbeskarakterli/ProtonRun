@@ -1,5 +1,6 @@
 """Human-readable GPU choices without order-based PCI association."""
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -8,6 +9,16 @@ from pathlib import Path
 from protonrun.graphics.hardware import Gpu
 from protonrun.graphics.selection import matches
 from protonrun.graphics.vulkan import PhysicalDevice, Vulkan
+
+CPU_MARKETING = re.compile(
+    r"\b(?:ryzen|athlon|epyc|threadripper|core|xeon|pentium|celeron|processor|apu)\b",
+    re.IGNORECASE,
+)
+GRAPHICS_BRAND = re.compile(
+    r"\b(?:radeon|geforce|quadro|titan|tesla|rtx|gtx|arc|iris|uhd|hd graphics)\b",
+    re.IGNORECASE,
+)
+GENERIC_MODELS = {"radeon", "radeon graphics", "geforce", "arc", "iris", "uhd graphics"}
 
 
 @dataclass(frozen=True)
@@ -123,4 +134,25 @@ def monitoring_label(pci: str, gpus: tuple[Gpu, ...], vulkan: Vulkan) -> str:
     if len(targets) != 1:
         return fallback
     target = targets[0]
-    return description(target, gpus, vulkan, installed_pci_models((target,)), fallback=fallback)[0]
+    model, kind = description(target, gpus, vulkan, {}, fallback="")
+    if name := graphics_model(model):
+        return name
+    identity = (target.vendor_id or "", target.device_id or "")
+    if name := graphics_model(installed_pci_models((target,)).get(identity, "")):
+        return name
+    if kind is None:
+        return fallback
+    kind_label = {"integrated": "iGPU", "discrete": "dGPU"}[kind]
+    return f"{target.vendor} {kind_label}" if target.vendor else kind_label
+
+
+def graphics_model(name: str) -> str | None:
+    cleaned = re.sub(r"(?i)\((?:radv|anv|nvidia|mesa)\b[^)]*\)|\(r\)|\(tm\)", "", name)
+    cleaned = " ".join(cleaned.split())
+    if CPU_MARKETING.search(cleaned):
+        return None
+    brand = GRAPHICS_BRAND.search(cleaned)
+    if brand is None:
+        return None
+    model = cleaned[brand.start() :].rstrip(" ]")
+    return model if model.casefold() not in GENERIC_MODELS else None
