@@ -76,7 +76,7 @@ are present. Host evidence does not establish UMU container visibility.
 | `mangohud_toggle_position` | Position switching shortcut. Default is Right Shift + F11. |
 | `mangohud_gpu_mode` | `auto` delegates to MangoHud and preserves its external configuration when no other typed options apply. `follow` monitors the explicitly selected rendering PCI device. `specific` uses `mangohud_gpu`. `all` selects all GPUs detected by MangoHud by leaving the process-scoped PCI and index filters unset. |
 | `mangohud_gpu` | Lowercase PCI address such as `0000:03:00.0`. Applies only in Specific mode. |
-| `mangohud_gpu_name` | `on` or `off` for MangoHud's GPU name indicator, sourced from the application's GPU name rather than a label for each monitored device. |
+| `mangohud_gpu_name` | `on` or `off` for GPU name display. Follow and Specific label the monitored GPU row using its PCI identity. Automatic and All keep MangoHud’s native application GPU indicator. |
 
 The default row order is FPS, GPU, VRAM, CPU, RAM, then the frametime graph.
 Only selected rows appear. Existing Custom profiles retain their selected
@@ -168,9 +168,13 @@ Automatic leaves the existing MangoHud configuration in charge when there
 are no other typed options. All emits process-scoped configuration without
 a GPU filter. Follow uses the explicitly selected rendering PCI identity;
 Specific uses its separately selected monitoring identity and leaves the
-rendering choice alone. The GPU name indicator describes the application
-GPU. Compare telemetry or inspect runtime debug output to confirm which
-device is monitored.
+rendering choice alone. With name display enabled, Follow and Specific use
+the monitored GPU's discovered model as the telemetry row label. If the model
+is unknown, the row uses a PCI label such as `PCI 0000-18-00.0`. MangoHud
+splits `gpu_text` on commas, colons and plus signs even after parsing the
+environment, so ProtonRun normalizes those characters to keep the label in
+one row. Automatic and All retain the application GPU indicator. Use
+telemetry or runtime debug output to confirm actual GPU selection.
 
 ### Optional UMU inventory diagnostic
 
@@ -354,9 +358,8 @@ PYTHONPATH="$PWD/src" python -m protonrun.cli launch "${args[@]}" "$exe"
 
 For an independent rendering check, add `--graphics gpu=0000:03:00.0`
 before the executable and use the integrated GPU's label for monitoring.
-Check that the requested adapter's utilization and VRAM are shown. The
-GPU name indicator is the application's GPU name, so it is not sufficient
-evidence of monitoring identity by itself.
+Check that the requested adapter's utilization and VRAM are shown. With
+name display enabled, the GPU telemetry row identifies the requested device.
 
 For UMU, use the same model selector without a log.
 

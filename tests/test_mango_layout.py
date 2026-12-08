@@ -84,3 +84,13 @@ def test_profile_preserves_order_and_catalog_exposes_rows(tmp_path: Path) -> Non
 def test_invalid_layout_order_is_rejected(order: str) -> None:
     with pytest.raises(ValueError, match="mangohud_order"):
         GraphicsSettings((("mangohud_order", order),))
+
+
+@pytest.mark.parametrize("visibility", ["off", "auto"])
+def test_hidden_or_inherited_gpu_label_is_unchanged(visibility: str) -> None:
+    preferences = {"mangohud_preset": "basic"}
+    if visibility == "off":
+        preferences["mangohud_gpu_name"] = visibility
+    values = dict(config_pairs(config(**preferences)["MANGOHUD_CONFIG"]))
+    assert "gpu_text" not in values
+    assert values.get("gpu_name") == ("0" if visibility == "off" else None)

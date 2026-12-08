@@ -7,7 +7,15 @@ from pathlib import Path
 from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
-from protonrun.graphics import gamescope, hud, mango, mango_inventory, mangoapp, translation
+from protonrun.graphics import (
+    gamescope,
+    gpu_choices,
+    hud,
+    mango,
+    mango_inventory,
+    mangoapp,
+    translation,
+)
 from protonrun.graphics.activation import active_options
 from protonrun.graphics.components import MANGOHUD_LAYERS, Components, components
 from protonrun.graphics.contracts import COMPONENT_OPTIONS, PROTON_OPTIONS, contracts, proton_value
@@ -266,7 +274,7 @@ def resolve(
         host.monitoring_slots,
         host.umu_monitoring if backend == Backend.UMU else None,
     )
-    values.update(mangoapp.configuration(options, monitoring))
+    values.update(monitoring_configuration(host, options, monitoring))
     values.update(translation.environment(options, installation))
     if conflicting := values.keys() & occupied:
         raise ValueError(
@@ -278,6 +286,17 @@ def resolve(
         wrappers,
         monitoring,
     )
+
+
+def monitoring_configuration(
+    host: Host, options: dict[str, str], pci: str | None
+) -> dict[str, str]:
+    label = (
+        gpu_choices.monitoring_label(pci, host.gpus, host.vulkan)
+        if pci is not None and options.get("mangohud_gpu_name") == "on"
+        else None
+    )
+    return mangoapp.configuration(options, pci, label)
 
 
 def require(key: str, capability: Capability) -> None:

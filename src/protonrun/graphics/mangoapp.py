@@ -62,9 +62,11 @@ def check_conflicts(options: Mapping[str, str], occupied: set[str]) -> None:
         raise ValueError("MangoApp cannot report the game's GPU name")
 
 
-def configuration(options: dict[str, str], monitoring: str | None) -> dict[str, str]:
+def configuration(
+    options: dict[str, str], monitoring: str | None, label: str | None = None
+) -> dict[str, str]:
     if not enabled(options):
-        return hud.mango_config(options, monitoring)
+        return hud.mango_config(options, monitoring, label)
     # Gamescope starts its own overlay. Disable Vulkan-layer injection in the game.
     values = hud.mango_config({"mangohud_preset": "basic"} | options, None)
     indicators = (

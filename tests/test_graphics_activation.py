@@ -157,7 +157,7 @@ def test_monitoring_does_not_change_rendering_gpu(
     )
     assert result["DRI_PRIME"] == "pci-0000_03_00_0!"
     config = result["MANGOHUD_CONFIG"]
-    assert "gpu_name=1" in config and "gpu_list" not in config
+    assert f"gpu_name={int(pci is None)}" in config and "gpu_list" not in config
     fields = config.split(",")
     expected = "pci_dev=" + pci.replace(":", r"\:") if pci else None
     assert [field for field in fields if field.startswith("pci_dev=")] == (

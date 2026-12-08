@@ -268,3 +268,12 @@ The earlier 60 Hz and 60 FPS run could not distinguish refresh
 synchronization from frame limiting. The 120 FPS run with VSync off
 confirmed the raw VKD3D environment override on this setup. These results
 do not establish behavior on other Gamescope versions or environments.
+
+
+### MangoHud monitored device labels
+
+In the maintainer's live test, the RX 7900 XT rendered the game while
+MangoHud correctly selected renderD129 for integrated GPU telemetry.
+Native `gpu_name` still displayed the RX 7900 XT. Setting `gpu_name=0`
+and `gpu_text=AMD iGPU` displayed the intended telemetry label. ProtonRun
+now derives the label from the selected PCI identity for either backend.

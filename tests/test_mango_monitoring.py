@@ -363,3 +363,21 @@ def test_diagnostic_reports_ambiguous_runtime_pci(host: Host) -> None:
     assert status.state == State.UNKNOWN and "ambiguous" in status.reason
     status = mango.monitoring_status(AMD, "0.8.5", host.monitoring_slots)
     assert status.state == State.UNKNOWN and "0.8.4" in status.reason
+
+
+@pytest.mark.parametrize("backend", list(Backend))
+@pytest.mark.parametrize(
+    ("mode", "name"), [("follow", "AMD Radeon Graphics"), ("specific", "AMD Radeon RX 7900 XT")]
+)
+def test_named_monitor_tracks_pci_instead_of_rendering_gpu(
+    host: Host, ge_proton_11_17: Path, backend: Backend, mode: str, name: str
+) -> None:
+    options = typed(mode).override(
+        GraphicsSettings((("gpu", IGPU), ("mangohud_gpu_name", "on"), ("mangohud_fps", "60")))
+    )
+    plan = resolve(host, validate_installation(ge_proton_11_17), backend, options, set())
+    env = dict(plan.environment.entries)
+    config = env["MANGOHUD_CONFIG"].split(",")
+    assert env["DRI_PRIME"] == "pci-0000_18_00_0!"
+    assert f"gpu_text={name}" in config
+    assert "gpu_name=0" in config and "fps_limit=60" in config and "gpu_name=1" not in config

@@ -19,13 +19,18 @@ class GpuChoice:
 
 
 def description(
-    gpu: Gpu, peers: tuple[Gpu, ...], vulkan: Vulkan, models: Mapping[tuple[str, str], str]
+    gpu: Gpu,
+    peers: tuple[Gpu, ...],
+    vulkan: Vulkan,
+    models: Mapping[tuple[str, str], str],
+    *,
+    fallback: str,
 ) -> tuple[str, str | None]:
     candidates = physical_candidates(gpu, vulkan)
     count = sum(
         (peer.vendor_id, peer.device_id) == (gpu.vendor_id, gpu.device_id) for peer in peers
     )
-    fallback = models.get((gpu.vendor_id or "", gpu.device_id or "")) or fallback_label(gpu)
+    fallback = models.get((gpu.vendor_id or "", gpu.device_id or "")) or fallback
     if len(candidates) != count:
         return fallback, None
     model = consensus({device.name for device in candidates})
@@ -91,7 +96,10 @@ def installed_pci_models(gpus: tuple[Gpu, ...]) -> dict[tuple[str, str], str]:
 
 def choices(gpus: tuple[Gpu, ...], vulkan: Vulkan) -> tuple[GpuChoice, ...]:
     models = installed_pci_models(gpus)
-    descriptions = [(gpu.pci, *description(gpu, gpus, vulkan, models)) for gpu in gpus]
+    descriptions = [
+        (gpu.pci, *description(gpu, gpus, vulkan, models, fallback=fallback_label(gpu)))
+        for gpu in gpus
+    ]
     counts = Counter(model for _, model, _ in descriptions)
     return tuple(
         GpuChoice(pci, model, classification, f"{model} ({pci})" if counts[model] > 1 else model)
@@ -107,3 +115,12 @@ def identity(label: str, available: tuple[GpuChoice, ...]) -> str:
         labels = ", ".join(choice.label for choice in matches)
         raise ValueError(f"GPU model {label!r} is ambiguous; use one of these labels: {labels}")
     return matches[0].pci
+
+
+def monitoring_label(pci: str, gpus: tuple[Gpu, ...], vulkan: Vulkan) -> str:
+    fallback = f"PCI {pci.replace(':', '-')}"
+    targets = tuple(gpu for gpu in gpus if gpu.pci == pci)
+    if len(targets) != 1:
+        return fallback
+    target = targets[0]
+    return description(target, gpus, vulkan, installed_pci_models((target,)), fallback=fallback)[0]
