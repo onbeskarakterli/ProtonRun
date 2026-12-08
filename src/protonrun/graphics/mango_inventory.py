@@ -67,7 +67,7 @@ def inventory(drm: Path = Path("/sys/class/drm")) -> tuple[str | None, ...] | No
 
 
 def parse_log(output: str) -> RenderInventory:
-    rows = {}
+    rows: list[tuple[str, str, str | None]] = []
     for line in output.splitlines():
         _, marker, row = line.partition(LOG_MARKER)
         if not marker:
@@ -76,14 +76,23 @@ def parse_log(output: str) -> RenderInventory:
         if match is None:
             raise ValueError("Malformed MangoHud GPU row in UMU DRM log")
         node, driver, pci = match.groups()
-        if node in rows or driver not in MONITORING_DRIVERS:
-            raise ValueError("UMU DRM log must contain one unambiguous MangoHud inventory")
+        if driver not in MONITORING_DRIVERS:
+            raise ValueError("Unsupported MangoHud driver in UMU DRM log")
         if pci and PCI_ADDRESS.fullmatch(pci) is None:
             raise ValueError("Malformed PCI identity in UMU DRM log")
-        rows[node] = pci or None
+        rows.append((node, driver, pci or None))
     if not rows:
         raise ValueError("No MangoHud GPU rows found in UMU DRM log")
-    return tuple(rows.items())
+    return normalize_passes(rows)
+
+
+def normalize_passes(rows: list[tuple[str, str, str | None]]) -> RenderInventory:
+    # Every pass must contain all distinct render nodes in the same order.
+    size = len({node for node, _, _ in rows})
+    first = rows[:size]
+    if any(rows[start : start + size] != first for start in range(size, len(rows), size)):
+        raise ValueError("UMU DRM log contains conflicting or incomplete MangoHud inventories")
+    return tuple((node, pci) for node, _, pci in first)
 
 
 def verify_umu_log(path: Path) -> RenderInventory:

@@ -124,10 +124,11 @@ and wrappers. ProtonRun reads the GPU rows in their logged order and compares
 the complete sequence of render-node names and PCI identities with the host
 DRM inventory. A unique PCI identity is translated to `gpu_list` by the same
 mapper used for Direct Proton. ProtonRun checks the inventory again immediately
-before starting UMU. Repeated, truncated, or mismatched evidence cannot
-establish an index. A later host change requires a fresh capture. The evidence
-path and computed index are launch-local. Profiles still store only the PCI
-identity.
+before starting UMU. The log may contain multiple identical complete ordered
+inventories, as observed on Arch Linux. ProtonRun treats matching passes as
+one inventory and rejects incomplete, conflicting, or truncated evidence.
+A later host change requires a fresh capture. The evidence path and computed
+index are launch-local. Profiles still store only the PCI identity.
 
 The maintainer validated MangoHud 0.8.4 on Arch Linux in a real UMU game
 session. Debug logs consistently listed RX 7900 XT (`renderD128`,

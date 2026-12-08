@@ -235,12 +235,13 @@ def gpu_row(node_name: str, pci: str, driver: str = "amdgpu") -> str:
     )
 
 
+ARCH_GPU_ROWS = gpu_row("renderD128", AMD) + gpu_row("renderD129", IGPU)
+
+
 @pytest.fixture
 def umu_drm_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     log = tmp_path / "session.raw"
-    log.write_text(
-        "unrelated private text\n" + gpu_row("renderD128", AMD) + gpu_row("renderD129", IGPU)
-    )
+    log.write_text("unrelated private text\n" + ARCH_GPU_ROWS * 2)
     monkeypatch.setattr(
         mango_inventory, "render_inventory", lambda: (("renderD128", AMD), ("renderD129", IGPU))
     )
@@ -254,7 +255,14 @@ def umu_drm_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (gpu_row("renderD129", IGPU) + gpu_row("renderD128", AMD), "differs from"),
         (gpu_row("renderD130", AMD) + gpu_row("renderD129", IGPU), "differs from"),
         (gpu_row("renderD128", NVIDIA, "nvidia") + gpu_row("renderD129", IGPU), "differs from"),
-        (gpu_row("renderD128", AMD) * 2, "unambiguous"),
+        (gpu_row("renderD128", AMD) * 2, "differs from"),
+        (ARCH_GPU_ROWS + gpu_row("renderD128", AMD), "incomplete"),
+        (ARCH_GPU_ROWS + gpu_row("renderD129", IGPU) + gpu_row("renderD128", AMD), "conflicting"),
+        (
+            ARCH_GPU_ROWS + gpu_row("renderD128", NVIDIA) + gpu_row("renderD129", IGPU),
+            "conflicting",
+        ),
+        (ARCH_GPU_ROWS + gpu_row("renderD128", AMD, "nouveau"), "Unsupported MangoHud driver"),
         (gpu_row("renderD128", "invalid"), "Malformed PCI"),
         ("GPU Found: node_name: renderD128", "Malformed MangoHud GPU row"),
         ("unrelated output", "No MangoHud GPU rows"),
@@ -265,7 +273,11 @@ def umu_drm_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "reordered",
         "renumbered",
         "other-vendor",
-        "repeated",
+        "repeated-hidden",
+        "incomplete-pass",
+        "reordered-pass",
+        "changed-pci",
+        "unsupported-driver",
         "pci",
         "partial",
         "none",
