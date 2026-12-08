@@ -82,11 +82,11 @@ The Phase 4 closeout reviews the implementation, tests, documentation,
 dependency boundaries, package requirements, and canonical metadata
 against the Definition of Done. Portable quality gates cover the
 implementation. The hardware evidence covers the configurations listed
-in the validation record. These items remain open:
+in the validation record. Automatic UMU monitoring now uses PCI selection,
+and the maintainer verified the escaped selector on MangoHud 0.8.4. Further
+runtime combinations remain unverified. [Monitoring limits](advanced-graphics.md#optional-umu-inventory-diagnostic)
 
-- Automatic UMU monitoring GPU resolution is a
-  [v0.1.0 release requirement](product-specification.md#graphics-and-performance),
-  including when the container inventory differs from the host.
+These items remain open:
 - End-to-end HDR output still needs independent verification.
 - The intermediate Gamescope output buffer has yet to be measured independently.
 - Gamescope frame limiting was ineffective in the tested setup. The

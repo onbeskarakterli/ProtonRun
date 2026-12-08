@@ -201,10 +201,12 @@ iGPU telemetry, and unfiltered monitoring showed both. A custom overlay
 displayed CPU, GPU, VRAM, RAM, temperature, power, FPS, and frametime.
 The earlier `pci_dev=0000:03:00.0` test lost utilization, temperature,
 and VRAM. MangoHud uses an exact string match for PCI filtering, but the
-cause of the observed telemetry loss remains unknown.
+later live test traced the telemetry loss to unescaped colons in the
+environment value. Escaping both colons restored telemetry and selected
+renderD128 by PCI identity.
 [PCI and index filters](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/gpu.h)
 
-Portable tests cover the PCI-to-index mapping and the UMU command environment.
+Portable tests cover escaped PCI serialization and both backend environments.
 The maintainer later confirmed UMU iGPU selection by model name using the recorded inventory. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
 
 
@@ -213,8 +215,7 @@ The maintainer later confirmed UMU iGPU selection by model name using the record
 The maintainer validated the compact typed MangoHud layout on Arch Linux.
 FPS appeared first, followed by GPU telemetry, VRAM, CPU, RAM, and the
 frametime graph. RAM and VRAM appeared once each. This confirms the layout
-behavior observed on that setup. Automatic UMU monitoring GPU resolution
-remains open. [UMU diagnostic path and limits](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)
+behavior observed on that setup. [UMU diagnostic path and limits](advanced-graphics.md#optional-umu-inventory-diagnostic)
 
 
 ### Arch Linux compatibility follow-up
@@ -241,10 +242,9 @@ screenshot. The intermediate Gamescope output buffer was not independently
 measured. `--force-grab-cursor` corrected relative mouse input.
 
 The maintainer also confirmed UMU iGPU selection by model name with the
-recorded inventory diagnostic. Automatic UMU monitoring GPU resolution
-remains an open v0.1.0 release requirement. HDR activation is confirmed,
-and end-to-end HDR output remains unmeasured.
-[UMU diagnostic and blocker](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)
+previous recorded-inventory diagnostic. HDR activation is confirmed, and
+end-to-end HDR output remains unmeasured.
+[Current PCI selection and diagnostics](advanced-graphics.md#optional-umu-inventory-diagnostic)
 
 ### ProtonRun-managed MangoApp and frame limiting
 

@@ -57,7 +57,7 @@ def render_inventory(drm: Path = Path("/sys/class/drm")) -> RenderInventory | No
     try:
         return entries_in(drm)
     except (OSError, RuntimeError, ValueError):
-        # An unreadable slot can shift every subsequent index.
+        # An unreadable node can conceal a missing or duplicate identity.
         return None
 
 
@@ -95,14 +95,11 @@ def normalize_passes(rows: list[tuple[str, str, str | None]]) -> RenderInventory
     return tuple((node, pci) for node, _, pci in first)
 
 
-def verify_umu_log(path: Path) -> RenderInventory:
+def read_umu_log(path: Path) -> RenderInventory:
     if not path.is_file():
         raise ValueError("UMU DRM log must be a readable regular file")
     with path.open("rb") as stream:
         output = stream.read(MAX_LOG_BYTES)
     if len(output) == MAX_LOG_BYTES:
         raise ValueError("UMU DRM log may be truncated; capture a shorter session")
-    entries = parse_log(output.decode(errors="replace"))
-    if entries != render_inventory():
-        raise ValueError("UMU DRM log differs from the current host render-node inventory")
-    return entries
+    return parse_log(output.decode(errors="replace"))

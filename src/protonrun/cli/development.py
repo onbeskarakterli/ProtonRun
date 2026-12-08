@@ -49,7 +49,7 @@ def add_launch_parser(parser: ArgumentParser) -> None:
         "--monitor-gpu", help="MangoHud GPU model or label from the hardware report"
     )
     parser.add_argument(
-        "--umu-drm-log", type=Path, help="Validate UMU GPU mapping with a raw MangoHud debug log"
+        "--umu-drm-log", type=Path, help="Check UMU PCI visibility with a raw MangoHud debug log"
     )
     parser.add_argument("--graphics", action="append", default=[], metavar="OPTION=VALUE")
     parser.add_argument(
@@ -264,7 +264,7 @@ def run_selected(
         if inspect(use.requested) != lease.prepared:
             raise ValueError("Prefix changed during launch preparation")
         try:
-            command = graphics.refresh_monitoring(command, contribution)
+            graphics.recheck_monitoring(contribution)
         except ValueError:
             lease.finished()
             raise

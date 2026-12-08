@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from protonrun.core.graphics import Capability, State
 from protonrun.graphics import hud
 from protonrun.graphics.components import Components
-from protonrun.graphics.mango import INDEXED_MODES, MonitoringSelection
+from protonrun.graphics.mango import PCI_MODES
 
 INDICATORS = {"mangoapp_fsr": "fsr", "mangoapp_resolution": "resolution"}
 FLAG = "--mangoapp"
@@ -56,17 +56,15 @@ def check_conflicts(options: Mapping[str, str], occupied: set[str]) -> None:
         raise ValueError("MangoApp conflicts with the DXVK HUD")
     if int(options.get("mangohud_fps", "0")) > 0:
         raise ValueError("MangoApp cannot apply mangohud_fps to the game; use gamescope_fps")
-    if options.get("mangohud_gpu_mode") in INDEXED_MODES:
+    if options.get("mangohud_gpu_mode") in PCI_MODES:
         raise ValueError("MangoApp telemetry does not support Follow or Specific GPU selection")
     if options.get("mangohud_gpu_name") == "on":
         raise ValueError("MangoApp cannot report the game's GPU name")
 
 
-def configuration(
-    options: dict[str, str], monitoring: MonitoringSelection | None
-) -> dict[str, str]:
+def configuration(options: dict[str, str], monitoring: str | None) -> dict[str, str]:
     if not enabled(options):
-        return hud.mango_config(options, monitoring.index if monitoring else None)
+        return hud.mango_config(options, monitoring)
     # Gamescope starts its own overlay. Disable Vulkan-layer injection in the game.
     values = hud.mango_config({"mangohud_preset": "basic"} | options, None)
     indicators = (

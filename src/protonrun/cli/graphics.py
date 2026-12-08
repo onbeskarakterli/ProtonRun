@@ -77,11 +77,10 @@ def monitoring_report(host: Host, pci: str) -> dict[str, object]:
         backend.value: asdict(
             mango.monitoring_status(
                 pci,
-                backend,
                 host.components.mangohud_version,
                 host.monitoring_slots,
                 host.umu_monitoring if backend == Backend.UMU else None,
-            )[0]
+            )
             if tool.state == State.SUPPORTED
             else tool
         )
@@ -103,20 +102,17 @@ def with_umu_evidence(host: Host | None, settings: LaunchSettings, path: Path) -
         raise ValueError("--umu-drm-log requires a UMU launch with MangoHud enabled")
     if active_options(settings.graphics).get("mangohud") != "on":
         raise ValueError("--umu-drm-log requires MangoHud to be enabled")
-    return replace(host, umu_monitoring=mango_inventory.verify_umu_log(path))
+    return replace(host, umu_monitoring=mango_inventory.read_umu_log(path))
 
 
-def refresh_monitoring(command: Command, graphics: GraphicsPlan) -> Command:
+def recheck_monitoring(graphics: GraphicsPlan) -> None:
     if graphics.monitoring is None:
-        return command
-    if graphics.monitoring.umu_inventory is not None:
-        if mango_inventory.render_inventory() != graphics.monitoring.umu_inventory:
-            raise ValueError("UMU DRM inventory changed before launch; capture a fresh log")
-        return command
-    config = mango.refresh_config(
-        command.environment["MANGOHUD_CONFIG"], graphics.monitoring, mango_inventory.inventory()
+        return
+    status = mango.pci_status(
+        graphics.monitoring, mango_inventory.inventory(), "the host MangoHud DRM inventory"
     )
-    return replace(command, environment=command.environment | {"MANGOHUD_CONFIG": config})
+    if status.state != State.SUPPORTED:
+        raise ValueError(f"MangoHud monitoring changed during launch preparation: {status.reason}")
 
 
 def show_hardware(environment: Mapping[str, str]) -> None:

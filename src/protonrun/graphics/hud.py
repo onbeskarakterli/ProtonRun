@@ -65,7 +65,7 @@ def dxvk_items(options: dict[str, str], installation: Installation) -> str:
     return items if items is not None else DXVK_PRESETS[preset]
 
 
-def mango_config(options: dict[str, str], index: int | None) -> dict[str, str]:
+def mango_config(options: dict[str, str], pci: str | None) -> dict[str, str]:
     if not MANGO_KEYS.intersection(options):
         return {}
     preset = options.get("mangohud_preset", "basic")
@@ -74,7 +74,7 @@ def mango_config(options: dict[str, str], index: int | None) -> dict[str, str]:
     defaults = {"mangohud_font_size": "18", "mangohud_spacing": "-0.10"}
     style = defaults | {key: value for key, value in options.items() if key in MANGO_FIELDS}
     fields = [f"{MANGO_FIELDS[key]}={value}" for key, value in style.items()]
-    selector = (f"gpu_list={index}",) if index is not None else ()
+    selector = (mango.pci_field(pci),) if pci is not None else ()
     values = (
         "preset=-1",
         "legacy_layout=0",

@@ -67,10 +67,9 @@ Support applicable options for:
 - XWayland.
 - HDR.
 - MangoHud.
-  - Open v0.1.0 release requirement. Resolve the selected MangoHud monitoring
-    GPU automatically inside the UMU runtime, including when its device
-    visibility or order differs from the host. The release workflow must
-    work without user-supplied logs.
+  - Resolve the selected MangoHud monitoring GPU by PCI identity inside the
+    UMU runtime without user-supplied logs. Device order may differ from
+    the host. [Implementation and validation limits](advanced-graphics.md#monitoring-gpu-selection)
 - GameMode.
 - DXVK HUD.
 - FPS limits.

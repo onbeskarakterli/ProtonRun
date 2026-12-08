@@ -18,7 +18,7 @@ ALL_ITEMS = "ram,gpu_power,cpu_temp,frame_timing,vram,gpu_temp,fps,gpu_core_cloc
 
 
 def config(**options: str) -> dict[str, str]:
-    return mango_config(options, 1)
+    return mango_config(options, "0000:03:00.0")
 
 
 def config_pairs(values: str) -> list[tuple[str, str]]:
@@ -38,7 +38,7 @@ def test_typed_layout_orders_all_rows_and_preserves_telemetry() -> None:
     assert len(pairs) == len(values)
     assert all(values[key] == "1" for key in ALL_ITEMS.split(","))
     assert values["legacy_layout"] == "0" and values["preset"] == "-1"
-    assert values["gpu_list"] == "1"
+    assert values["pci_dev"] == r"0000\:03\:00.0"
     assert values["font_size"] == "18" and values["cellpadding_y"] == "-0.10"
     assert env["MANGOHUD_PRESETSFILE"] == "/dev/null"
 

@@ -353,7 +353,7 @@ def test_catalog_is_available_from_source_without_site_packages() -> None:
     requirements = metadata["mangohud_gpu_mode"]["backend_requirements"]
     assert requirements["direct"] == "Live host DRM inventory"
     assert "--umu-drm-log" in requirements["umu"]
-    assert "automatic identity resolution remains open" in requirements["umu"]
+    assert "optional diagnostic" in requirements["umu"]
 
 
 def test_advanced_source_plan_is_read_only_and_redacts_values(

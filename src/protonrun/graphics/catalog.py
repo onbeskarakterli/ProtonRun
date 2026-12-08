@@ -125,7 +125,7 @@ def provider_notes(key: str) -> dict[str, object]:
             "requires": "MangoHud on; Specific and Follow require MangoHud 0.8.4 and a unique DRM match",
             "backend_requirements": {
                 "direct": "Live host DRM inventory",
-                "umu": "Matching --umu-drm-log for Specific and Follow; automatic identity resolution remains open",
+                "umu": "MangoHud matches PCI inside UMU; --umu-drm-log is optional diagnostic evidence",
             },
             "conflicts": "External MangoHud configuration",
         }

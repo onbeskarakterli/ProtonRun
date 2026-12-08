@@ -71,7 +71,7 @@ class Host:
 class GraphicsPlan:
     environment: Environment = Environment()
     wrappers: tuple[str, ...] = ()
-    monitoring: mango.MonitoringSelection | None = None
+    monitoring: str | None = None
 
 
 def observe(
@@ -262,7 +262,6 @@ def resolve(
     values.update(hud.dxvk_hud(options, installation))
     monitoring = mango.monitoring_selection(
         options,
-        backend,
         host.components.mangohud_version,
         host.monitoring_slots,
         host.umu_monitoring if backend == Backend.UMU else None,
