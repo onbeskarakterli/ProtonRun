@@ -20,6 +20,7 @@ POLICIES = {
     "infrastructure": {"infrastructure"},
     "launch": {"core", "launch", "infrastructure"},
     "prefixes": {"core", "prefixes", "infrastructure"},
+    "modifications": {"core", "modifications", "infrastructure"},
     "storage": {"core", "storage", "infrastructure"},
 }
 

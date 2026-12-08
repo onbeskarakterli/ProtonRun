@@ -55,13 +55,17 @@ def read_file(path: Path) -> bytes | None:
         return stream.read()
 
 
+def lock_exclusive(descriptor: int, *, blocking: bool) -> None:
+    flock(descriptor, LOCK_EX if blocking else LOCK_EX | LOCK_NB)
+
+
 @contextmanager
 def locked(path: Path, *, blocking: bool = True) -> Iterator[int]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     check_parent(path)
     descriptor = open_regular(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR)
     try:
-        flock(descriptor, LOCK_EX if blocking else LOCK_EX | LOCK_NB)
+        lock_exclusive(descriptor, blocking=blocking)
         yield descriptor
     finally:
         os.close(descriptor)

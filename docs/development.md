@@ -99,6 +99,13 @@ generation and OptiScaler belong to the next graphics phase. The native
 GUI, desktop integration, Proton installation and rollback, and native
 packaging still have their own release acceptance work.
 
+## Phase 5A game file operations
+
+The provider-neutral modification foundation is documented in
+[game file modification development](game-modification-development.md).
+It covers approved file plans, ownership, integrity-checked local ZIP input,
+atomic per-file publication, rollback, and interrupted-operation recovery.
+
 ## Proposed Phase 5 sequence
 
 1. **Verify upstream contracts.** Start with the existing
