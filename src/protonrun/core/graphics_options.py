@@ -40,6 +40,14 @@ MANGO_INDICATORS = (
     "ram",
     "frame_timing",
 )
+MANGO_ROWS = {
+    "fps": "FPS",
+    "gpu_stats": "GPU",
+    "vram": "VRAM",
+    "cpu_stats": "CPU",
+    "ram": "RAM",
+    "frame_timing": "Frametime graph",
+}
 
 
 @dataclass(frozen=True)
@@ -54,7 +62,7 @@ class Option:
     def accepts(self, value: str) -> bool:
         if value == "auto":
             return True
-        if self.control == "multi":
+        if self.control in {"multi", "order"}:
             items = value.split(",")
             return len(items) == len(set(items)) and all(item in self.values for item in items)
         if self.control == "pci":
@@ -67,7 +75,7 @@ class Option:
 
 
 def number(value: str, control: str, bounds: tuple[str, str]) -> bool:
-    pattern = r"[0-9]{1,5}" if control == "integer" else r"[0-9]{1,5}(?:\.[0-9]{1,4})?"
+    pattern = r"[0-9]{1,5}" if control == "integer" else r"-?[0-9]{1,5}(?:\.[0-9]{1,4})?"
     if re.fullmatch(pattern, value) is None:
         return False
     return Decimal(bounds[0]) <= Decimal(value) <= Decimal(bounds[1])
@@ -125,6 +133,9 @@ OPTIONS = {
         MONITORING, "MangoHud preset", "choice", ("fps", "basic", "performance", "custom")
     ),
     "mangohud_items": Option(MONITORING, "MangoHud indicators", "multi", MANGO_INDICATORS),
+    "mangohud_order": Option(MONITORING, "MangoHud row order", "order", tuple(MANGO_ROWS)),
+    "mangohud_width": Option(MONITORING, "MangoHud width", "integer", bounds=("0", "4096")),
+    "mangohud_spacing": Option(MONITORING, "MangoHud row spacing", "decimal", bounds=("-0.2", "1")),
     "mangohud_position": Option(
         MONITORING,
         "MangoHud position",

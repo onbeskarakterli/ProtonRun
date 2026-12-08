@@ -200,7 +200,11 @@ def test_named_direct_plan_is_read_only(
     assert result.value.code == 0
     plan = json.loads(capsys.readouterr().out)
     assert plan["graphics"]["mangohud_gpu"] == AMD
-    assert plan["graphics_environment_names"] == ["MANGOHUD", "MANGOHUD_CONFIG"]
+    assert plan["graphics_environment_names"] == [
+        "MANGOHUD",
+        "MANGOHUD_CONFIG",
+        "MANGOHUD_PRESETSFILE",
+    ]
     assert "gpu_list" not in plan
     assert not (tmp_path / "state").exists()
     assert not (tmp_path / "data").exists()
@@ -268,21 +272,10 @@ def umu_drm_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("unrelated output", "No MangoHud GPU rows"),
         (" " * mango_inventory.MAX_LOG_BYTES, "may be truncated"),
     ],
-    ids=[
-        "hidden",
-        "reordered",
-        "renumbered",
-        "other-vendor",
-        "repeated-hidden",
-        "incomplete-pass",
-        "reordered-pass",
-        "changed-pci",
-        "unsupported-driver",
-        "pci",
-        "partial",
-        "none",
-        "cap",
-    ],
+    ids=(
+        "hidden reordered renumbered other-vendor repeated-hidden incomplete-pass "
+        "reordered-pass changed-pci unsupported-driver pci partial none cap"
+    ).split(),
 )
 def test_umu_runtime_evidence_refuses_invalid_or_different_inventory(
     umu_drm_log: Path, runtime_rows: str, reason: str

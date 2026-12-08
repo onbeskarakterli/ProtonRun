@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 
-from protonrun.core.graphics_options import OPTIONS
+from protonrun.core.graphics_options import MANGO_ROWS, OPTIONS
 from protonrun.graphics.activation import dependencies
 from protonrun.graphics.gamescope import GAMESCOPE_KEYS
 from protonrun.graphics.hud import DXVK_STYLE, MANGO_KEYS
@@ -97,10 +97,13 @@ DEFAULT_REFERENCE = (
 
 
 def provider_notes(key: str) -> dict[str, object]:
+    if key == "mangohud_order":
+        return {"default_order": tuple(MANGO_ROWS), "row_labels": MANGO_ROWS}
     if key in SHORTCUT_FIELDS:
         return {
             "upstream_default": SHORTCUT_FIELDS[key][1],
             "conflicts": "Other effective MangoHud shortcuts, including unchanged upstream defaults",
+            **({"note": "Typed layouts pin one preset"} if key == "mangohud_toggle_preset" else {}),
         }
     if key == "mangohud_items":
         return {

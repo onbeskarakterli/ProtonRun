@@ -3,7 +3,7 @@
 import re
 
 from protonrun.core.graphics import Capability, State
-from protonrun.core.graphics_options import MANGO_INDICATORS
+from protonrun.core.graphics_options import MANGO_ROWS
 from protonrun.core.installations import Installation
 from protonrun.graphics import mango
 
@@ -20,18 +20,24 @@ MANGO_PRESETS = {
     "basic": ("fps", "cpu_stats", "gpu_stats"),
     "performance": ("fps", "frametime", "gpu_stats", "vram", "frame_timing"),
 }
+MANGO_DETAILS = {
+    "fps": ("frametime",),
+    "gpu_stats": ("gpu_temp", "gpu_core_clock", "gpu_power"),
+    "cpu_stats": ("cpu_temp",),
+}
 MANGO_FIELDS = {
     "mangohud_position": "position",
     "mangohud_font_size": "font_size",
     "mangohud_opacity": "alpha",
     "mangohud_fps": "fps_limit",
-    "mangohud_gpu_name": "gpu_name",
+    "mangohud_width": "width",
+    "mangohud_spacing": "cellpadding_y",
 }
 MANGO_KEYS = (
     frozenset(MANGO_FIELDS)
     | mango.SHORTCUT_FIELDS.keys()
     | mango.MONITORING_KEYS
-    | {"mangohud_preset", "mangohud_items"}
+    | {"mangohud_preset", "mangohud_items", "mangohud_order", "mangohud_gpu_name"}
 )
 MANGO_EXTERNAL = {
     "MANGOHUD_CONFIG",
@@ -65,16 +71,43 @@ def mango_config(options: dict[str, str], index: int | None) -> dict[str, str]:
     preset = options.get("mangohud_preset", "basic")
     items = options.get("mangohud_items")
     selected = mango_items(preset, items)
-    channels = [f"{item}=0" for item in MANGO_INDICATORS if item not in selected]
-    channels.extend(f"{item}=1" for item in selected)
-    fields = [
-        f"{flag}={mango_value(options[key])}"
-        for key, flag in MANGO_FIELDS.items()
-        if key in options
-    ]
+    defaults = {"mangohud_font_size": "18", "mangohud_spacing": "-0.10"}
+    style = defaults | {key: value for key, value in options.items() if key in MANGO_FIELDS}
+    fields = [f"{MANGO_FIELDS[key]}={value}" for key, value in style.items()]
     selector = (f"gpu_list={index}",) if index is not None else ()
-    values = ("legacy_layout=0", *channels, *fields, *mango.shortcuts(options), *selector)
-    return {"MANGOHUD_CONFIG": ",".join(values)}
+    values = (
+        "preset=-1",
+        "legacy_layout=0",
+        *mango_channels(options, selected),
+        *fields,
+        *mango.shortcuts(options),
+        *selector,
+    )
+    return {"MANGOHUD_CONFIG": ",".join(values), "MANGOHUD_PRESETSFILE": "/dev/null"}
+
+
+def mango_channels(options: dict[str, str], selected: tuple[str, ...]) -> tuple[str, ...]:
+    enabled = set(selected)
+    for row, details in MANGO_DETAILS.items():
+        if enabled.intersection(details):
+            enabled.add(row)
+    # Override only MangoHud's enabled defaults. Other disabled rows are absent.
+    default_on = ("fps", "frametime", "gpu_stats", "cpu_stats", "frame_timing")
+    disabled = tuple(f"{item}=0" for item in default_on if item not in enabled)
+    return (*disabled, *ordered_channels(options, enabled))
+
+
+def ordered_channels(options: dict[str, str], enabled: set[str]) -> tuple[str, ...]:
+    preferred = options["mangohud_order"].split(",") if "mangohud_order" in options else []
+    order = dict.fromkeys((*preferred, *MANGO_ROWS))
+    channels = []
+    for row in order:
+        if row in enabled:
+            channels.append(f"{row}=1")
+        channels.extend(f"{item}=1" for item in MANGO_DETAILS.get(row, ()) if item in enabled)
+        if row == "gpu_stats" and "mangohud_gpu_name" in options:
+            channels.append(f"gpu_name={int(options['mangohud_gpu_name'] == 'on')}")
+    return tuple(channels)
 
 
 def mango_items(preset: str, items: str | None) -> tuple[str, ...]:
@@ -83,10 +116,6 @@ def mango_items(preset: str, items: str | None) -> tuple[str, ...]:
     if preset == "custom":
         raise ValueError("MangoHud custom preset requires mangohud_items")
     return MANGO_PRESETS[preset]
-
-
-def mango_value(value: str) -> str:
-    return {"on": "1", "off": "0"}.get(value, value)
 
 
 def check_overlays(options: dict[str, str], occupied: set[str]) -> None:

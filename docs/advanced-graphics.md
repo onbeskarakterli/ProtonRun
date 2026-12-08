@@ -64,8 +64,11 @@ are present. Host evidence does not establish UMU container visibility.
 |---|---|
 | `mangohud_preset` | `fps`, `basic` (FPS, CPU and GPU load), `performance` (FPS, frame time, GPU load, VRAM and graph), or `custom`. Other typed settings without a preset use Basic. |
 | `mangohud_items` | With Custom, a comma-separated selection of `fps`, `frametime`, `cpu_stats`, `cpu_temp`, `gpu_stats`, `gpu_temp`, `gpu_core_clock`, `gpu_power`, `vram`, `ram`, and `frame_timing`. |
+| `mangohud_order` | Comma-separated row IDs in display priority order. Omitted rows keep their default relative order after the listed rows. Use `auto` to reset. |
+| `mangohud_width` | 0–4096 pixels, mapped to `width`. Zero lets MangoHud calculate the width. |
+| `mangohud_spacing` | −0.2–1, mapped to `cellpadding_y` as a fraction of the font-dependent spacing unit. The typed default is −0.10. |
 | `mangohud_position` | Top, middle or bottom positions from `graphics-options`, mapped to `position`. |
-| `mangohud_font_size` | 8–96, mapped to `font_size`. |
+| `mangohud_font_size` | 8–96, mapped to `font_size`. The typed default is 18. |
 | `mangohud_opacity` | 0–1, mapped to text and element `alpha`. |
 | `mangohud_fps` | 0–1000, mapped to `fps_limit`. Zero disables the limiter. |
 | `mangohud_toggle` | Visibility shortcut. Default is Right Shift + F12. |
@@ -74,6 +77,29 @@ are present. Host evidence does not establish UMU container visibility.
 | `mangohud_gpu_mode` | `auto` delegates to MangoHud and preserves its external configuration when no other typed options apply. `follow` monitors the explicitly selected rendering PCI device. `specific` uses `mangohud_gpu`. `all` selects all GPUs detected by MangoHud by leaving the process-scoped PCI and index filters unset. |
 | `mangohud_gpu` | Lowercase PCI address such as `0000:03:00.0`. Applies only in Specific mode. |
 | `mangohud_gpu_name` | `on` or `off` for MangoHud's GPU name indicator, sourced from the application's GPU name rather than a label for each monitored device. |
+
+The default row order is FPS, GPU, VRAM, CPU, RAM, then the frametime graph.
+Only selected rows appear. Existing Custom profiles retain their selected
+telemetry and use the default order until a separate order is saved. The
+`graphics-options` catalogue exposes `default_order` and `row_labels` for
+a future drag-and-drop editor. For example,
+`--graphics mangohud_order=ram,vram,fps,gpu_stats,cpu_stats,frame_timing`
+puts RAM first when RAM is enabled. Width, spacing, font size, and position
+can each be overridden independently. The upstream numeric frametime is
+part of the FPS row, GPU temperature, clock and power are part of the GPU
+row, and CPU temperature is part of the CPU row. Selecting these details
+also enables their parent rows so that the measurements are visible.
+
+Typed layouts use MangoHud's ordered renderer and emit each row key once.
+They pin the upstream preset to `-1` and point `MANGOHUD_PRESETSFILE` at
+`/dev/null` for the child process. This prevents a second set of RAM, VRAM
+or other rows from being added by a MangoHud preset. ProtonRun's FPS, Basic,
+Performance, and Custom layouts remain selectable per launch or profile.
+The MangoHud preset-cycle shortcut has only one layout to cycle through
+during a typed launch. A launch with only `mangohud=on` continues to use
+MangoHud's own preset file and cycling behavior.
+[MangoHud ordered renderer](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp) ·
+[MangoHud environment parser](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/overlay_params.cpp)
 
 Shortcuts accept `Shift_R`, `Control_R`, or `Alt_R` with F1–F12. Only
 explicit overrides are emitted. Each shortcut can reset independently with

@@ -259,7 +259,7 @@ def test_preset_switch_deactivates_and_restores_custom_metrics(
     mango = {"mangohud": "on", "mangohud_items": "vram"}
     preset = values(host, graphics_proton, mangohud_preset="fps", **mango)["MANGOHUD_CONFIG"]
     custom = values(host, graphics_proton, mangohud_preset="custom", **mango)["MANGOHUD_CONFIG"]
-    assert "vram=0" in preset and "vram=1" in custom
+    assert "vram=" not in preset and "vram=1" in custom
 
 
 def test_inactive_children_skip_component_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
