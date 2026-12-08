@@ -305,6 +305,7 @@ def prepare_command(
         assert host is not None
         graphics.show_plan(host, installation, settings, command, contribution, observed.paths)
         return None
+    graphics.show_warnings(contribution)
     return command, contribution
 
 

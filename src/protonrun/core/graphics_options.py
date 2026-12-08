@@ -108,6 +108,9 @@ OPTIONS = {
     "dxvk_hud_scale": Option(MONITORING, "DXVK HUD scale", "decimal", bounds=("0.25", "4")),
     "dxvk_hud_opacity": Option(MONITORING, "DXVK HUD opacity", "decimal", bounds=("0.1", "1")),
     "dxvk_fps": Option(PERFORMANCE, "DXVK frame cap", "integer", bounds=("0", "1000")),
+    "fsr4_upgrade": Option(
+        COMPATIBILITY, "Native Proton FSR 4 upgrade", "switch", ON_OFF, default="off"
+    ),
     "vkd3d_fps": Option(PERFORMANCE, "VKD3D frame cap", "integer", bounds=("0", "1000")),
     "dxvk_gpl": Option(PERFORMANCE, "DXVK graphics pipeline library override", "choice", ON_OFF),
     "dxvk_log": Option(

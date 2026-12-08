@@ -8,6 +8,7 @@ from protonrun.core.graphics import Capability, GraphicsSettings, State
 from protonrun.core.installations import Installation
 from protonrun.core.settings import Backend, Environment
 from protonrun.graphics import (
+    fsr4,
     gamescope,
     gpu_choices,
     hud,
@@ -40,6 +41,7 @@ GPU_KEYS = {
 }
 ALIASES = {
     "gpu": GPU_KEYS,
+    fsr4.OPTION: fsr4.CONFLICTS,
     "dxvk_fps": {"DXVK_FRAME_RATE", "DXVK_CONFIG_FILE"},
     "vkd3d_fps": {"VKD3D_FRAME_RATE", "PROTON_FRAME_RATE", "DXVK_FRAME_RATE"},
     "dxvk_gpl": {"DXVK_CONFIG_FILE"},
@@ -80,6 +82,7 @@ class GraphicsPlan:
     environment: Environment = Environment()
     wrappers: tuple[str, ...] = ()
     monitoring: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 def observe(
@@ -126,7 +129,17 @@ def report(
             State.UNSUPPORTED, "UMU 1.4.4 clears GameMode preload inside Gamescope"
         )
     result.update(integration_status(host))
-    result.update(mangoapp.capabilities(host.components, result["gamescope"], options or {}))
+    preferences = options or {}
+    result.update(
+        fsr4.decisions(
+            installation,
+            backend,
+            host.vulkan,
+            selected_devices(host, preferences.get("gpu")),
+            preferences,
+        )
+    )
+    result.update(mangoapp.capabilities(host.components, result["gamescope"], preferences))
     result["backend"] = (
         Capability(State.SUPPORTED, f"Installation advertises {backend.value}")
         if backend in installation.backends
@@ -258,7 +271,7 @@ def resolve(
         raise ValueError("UMU clears GameMode preload inside Gamescope")
     decisions = report(host, installation, backend, options)
     require("backend", decisions["backend"])
-    values = {}
+    values, warnings = fsr4.contribution(decisions[fsr4.OPTION], options.pop(fsr4.OPTION, None))
     for key, value in options.items():
         if key == "gpu":
             status, variables = selection(value, host.gpus, host.vulkan)
@@ -285,6 +298,7 @@ def resolve(
         Environment(tuple(values.items())),
         wrappers,
         monitoring,
+        warnings,
     )
 
 

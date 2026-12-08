@@ -15,8 +15,64 @@ graphics settings, selected backend and Proton build, capability reasons,
 wrapper order, and environment variable names. It omits environment values
 and application arguments. Inspect an explicit override with `--plan --graphics
 OPTION=VALUE`. An unsupported or unverified requested option stops planning or
-launch with a reason. Without `--plan`, use a disposable managed prefix for
+launch with a reason, except that an unavailable native FSR 4 upgrade is skipped
+with a diagnostic. Without `--plan`, use a disposable managed prefix for
 real testing. `--inspect` remains the separate prefix approval preview.
+
+## Native Proton FSR 4 upgrade
+
+`fsr4_upgrade=on` requests GE-Proton's native upgrade for a compatible
+FSR 3.1 title. It defaults to off and can be stored per profile. An explicit
+`off` overrides a saved `on`. Both `off` and an unset option preserve
+upstream defaults by contributing neither `PROTON_FSR4_UPGRADE` nor
+`FSR4_UPGRADE`. This leaves any upstream automatic activation on eligible
+GPUs and any components already installed in the prefix in place. The setting
+controls ProtonRun's opt-in request only.
+
+GE-Proton11-17 consumes `PROTON_FSR4_UPGRADE=1` and calls its bundled
+ProtonFixes upscaler setup before running the game. The value `1` selects the
+manifest default `amdxcffx64.dll`, and the runtime chooses the model.
+ProtonRun reads the installed Proton script and ProtonFixes sources to verify
+the interface. It neither executes a capability probe nor uses a version
+allowlist. The same contribution goes to UMU and Direct Proton through
+their normal `waitforexitandrun` paths. GE can acquire DLLs and write to the
+compatibility root and Wine prefix on a live launch. ProtonRun does not acquire
+the DLL itself or change the game directory for this option.
+[GE-Proton11-17 activation guide](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/README.md#enabling-fsr-4) ·
+[GE-Proton11-17 launch script](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-17/proton) ·
+[Pinned ProtonFixes implementation](https://github.com/open-wine-components/umu-protonfixes/blob/fbdf2cf6854cc5dc094f47a30b739f436da1ff7f/upscalers.py)
+
+The launch plan separates `fsr4_runtime`, `fsr4_hardware`, and
+`fsr4_activation`. Runtime support means the installed interface was
+observed. Host GPU discovery cannot prove the actual runtime GPU, driver,
+default model, or title compatibility. A software-only Vulkan inventory
+makes the upgrade unavailable. If the runtime is supported and hardware
+compatibility is unknown, an explicit request lets upstream try the upgrade.
+An unavailable or unverified runtime skips the request with a diagnostic.
+An explicit request combined with an external upgrade, model, upscaler
+disable, or relevant override is rejected by variable name. Remove the
+external setting or turn off the typed option. In-game activation remains
+unknown until a live test confirms it.
+
+Use a disposable prefix and an executable with known FSR 3.1 support.
+Inspect the plan first. To test Direct Proton, replace `--backend umu`
+with `--backend direct --steam-client "$steam"` and use a separate fresh
+compatibility root.
+
+```bash
+scratch="$(mktemp -d)"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+  --managed-prefix --compat-root "$scratch/umu" --proton "$proton" \
+  --plan --graphics fsr4_upgrade=on "$exe"
+PYTHONPATH="$PWD/src" python -m protonrun.cli launch --backend umu \
+  --managed-prefix --compat-root "$scratch/umu" --proton "$proton" \
+  --graphics fsr4_upgrade=on --env FSR_WATERMARK=1 "$exe"
+```
+
+Enable FSR upscaling in the game and look for an FSR 4 indication in the
+upscaling watermark during gameplay. A plan, a downloaded DLL, or a ProtonFixes
+setup message alone cannot establish activation. Explicit model selection,
+OptiScaler, and Frame Generation are outside Phase 5B.
 
 ## Evidence and limits
 

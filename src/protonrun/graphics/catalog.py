@@ -18,6 +18,11 @@ GUIDE = "https://github.com/onbeskarakterli/ProtonRun/blob/dev/docs/development-
 
 # Rules describe provider prerequisites. The resolver applies them before launch.
 REFERENCES = {
+    "fsr4_upgrade": (
+        PROTON_SOURCE,
+        "Native FSR 4 interface in the installed Proton and ProtonFixes; host and game eligibility separate",
+        "External native FSR, model, DLL override or OptiScaler configuration",
+    ),
     "dxvk_hud": (
         DXVK_SOURCE + "/src/dxvk/hud/dxvk_hud.cpp",
         "Reviewed bundled DXVK",

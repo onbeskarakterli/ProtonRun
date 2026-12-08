@@ -106,6 +106,15 @@ The provider-neutral modification foundation is documented in
 It covers approved file plans, ownership, integrity-checked local ZIP input,
 atomic per-file publication, rollback, and interrupted-operation recovery.
 
+## Phase 5B native FSR 4
+
+The [native FSR 4 launch option](development-graphics.md#native-proton-fsr-4-upgrade)
+uses the installed Proton runtime and its default model. The GE-Proton11-17
+interface was reviewed on 2026-12-08. Local tests exercise the UMU and Direct
+command environments. Live title activation, the resolved DLL and model, and
+GPU and driver combinations still need runtime validation. Phase 5C will
+evaluate explicit model selection.
+
 ## Proposed Phase 5 sequence
 
 1. **Verify upstream contracts.** Start with the existing

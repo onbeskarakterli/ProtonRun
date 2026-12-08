@@ -2,7 +2,7 @@
 
 from protonrun.core.graphics import GraphicsSettings
 from protonrun.core.graphics_options import OPTIONS
-from protonrun.graphics import gamescope, hud, mangoapp
+from protonrun.graphics import fsr4, gamescope, hud, mangoapp
 
 
 def dependencies() -> dict[str, dict[str, tuple[str, ...]]]:
@@ -36,5 +36,7 @@ def inactive_keys(settings: GraphicsSettings) -> frozenset[str]:
 def active_options(settings: GraphicsSettings) -> dict[str, str]:
     inactive = inactive_keys(settings)
     return {
-        key: value for key, value in settings.entries if value != "auto" and key not in inactive
+        key: value
+        for key, value in settings.entries
+        if value != "auto" and key not in inactive and (key != fsr4.OPTION or value == "on")
     }

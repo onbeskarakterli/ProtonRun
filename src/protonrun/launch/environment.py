@@ -32,6 +32,7 @@ PREFIXES = ("STEAM_COMPAT_", "UMU_", "PROTON_", "PRESSURE_VESSEL_")
 # This boundary admits names only. Providers verify build and host compatibility.
 GRAPHICS_NAMES = {
     "PROTON_ENABLE_WAYLAND",
+    "PROTON_FSR4_UPGRADE",
     "PROTON_ENABLE_HDR",
     "PROTON_NO_ESYNC",
     "PROTON_NO_FSYNC",

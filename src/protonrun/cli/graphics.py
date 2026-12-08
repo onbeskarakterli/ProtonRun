@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -177,6 +178,11 @@ def wrap(command: Command, graphics: GraphicsPlan) -> Command:
     return replace(command, arguments=(*graphics.wrappers, *command.arguments))
 
 
+def show_warnings(graphics: GraphicsPlan) -> None:
+    for warning in graphics.warnings:
+        print(f"protonrun: {warning}", file=sys.stderr)
+
+
 def show_plan(
     host: Host,
     installation: Installation,
@@ -196,6 +202,7 @@ def show_plan(
                 "proton_path": str(installation.root),
                 "entry_point": command.arguments[len(graphics.wrappers)],
                 "wrappers": graphics.wrappers,
+                "graphics_warnings": graphics.warnings,
                 "working_directory": str(command.directory),
                 "compatibility_root": str(paths.compatibility_root),
                 "wine_prefix": str(paths.wine_prefix),
