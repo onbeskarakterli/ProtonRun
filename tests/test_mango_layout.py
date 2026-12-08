@@ -39,7 +39,8 @@ def test_typed_layout_orders_all_rows_and_preserves_telemetry() -> None:
     assert all(values[key] == "1" for key in ALL_ITEMS.split(","))
     assert values["legacy_layout"] == "0" and values["preset"] == "-1"
     assert values["pci_dev"] == r"0000\:03\:00.0"
-    assert values["font_size"] == "18" and values["cellpadding_y"] == "-0.10"
+    assert values["font_size"] == "18" and values["font_size_secondary"] == "12"
+    assert values["cellpadding_y"] == "-0.10"
     assert env["MANGOHUD_PRESETSFILE"] == "/dev/null"
 
 
@@ -56,6 +57,7 @@ def test_reorder_ignores_disabled_rows_and_keeps_style_independent() -> None:
     pairs = config_pairs(values)
     assert rendered_rows(pairs) == ["ram", "fps", "vram"]
     fields = dict(pairs)
+    assert fields["font_size_secondary"] == "14.67"
     assert [fields[key] for key in ("font_size", "width", "cellpadding_y", "position")] == [
         "22",
         "240",

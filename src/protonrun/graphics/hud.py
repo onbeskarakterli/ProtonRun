@@ -76,6 +76,8 @@ def mango_config(
     defaults = {"mangohud_font_size": "18", "mangohud_spacing": "-0.10"}
     style = defaults | {key: value for key, value in options.items() if key in MANGO_FIELDS}
     fields = [f"{MANGO_FIELDS[key]}={value}" for key, value in style.items()]
+    secondary = f"{int(style['mangohud_font_size']) * 2 / 3:.2f}".rstrip("0").rstrip(".")
+    fields.append(f"font_size_secondary={secondary}")
     selector: tuple[str, ...] = (mango.pci_field(pci),) if pci is not None else ()
     name_row: tuple[str, ...] = ()
     if pci is not None and label is not None:

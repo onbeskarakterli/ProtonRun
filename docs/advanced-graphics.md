@@ -68,7 +68,7 @@ are present. Host evidence does not establish UMU container visibility.
 | `mangohud_width` | 0–4096 pixels, mapped to `width`. Zero lets MangoHud calculate the width. |
 | `mangohud_spacing` | −0.2–1, mapped to `cellpadding_y` as a fraction of the font-dependent spacing unit. The typed default is −0.10. |
 | `mangohud_position` | Top, middle or bottom positions from `graphics-options`, mapped to `position`. |
-| `mangohud_font_size` | 8–96, mapped to `font_size`. The typed default is 18. |
+| `mangohud_font_size` | 8–96, mapped to `font_size`. The typed default is 18. ProtonRun sets the secondary font to two-thirds of the main size (12 at the default). |
 | `mangohud_opacity` | 0–1, mapped to text and element `alpha`. |
 | `mangohud_fps` | 0–1000, mapped to `fps_limit`. Zero disables the limiter. |
 | `mangohud_toggle` | Visibility shortcut. Default is Right Shift + F12. |
@@ -89,6 +89,11 @@ can each be overridden independently. The upstream numeric frametime is
 part of the FPS row, GPU temperature, clock and power are part of the GPU
 row, and CPU temperature is part of the CPU row. Selecting these details
 also enables their parent rows so that the measurements are visible.
+The secondary size also applies to native GPU names and MangoApp's resolution
+indicator. MangoHud uses this same font for other secondary text, including
+custom text and driver or engine labels when shown. The main metric font
+and configured spacing, width and row order are unchanged.
+[MangoHud secondary text rendering](https://github.com/flightlessmango/MangoHud/blob/v0.8.4/src/hud_elements.cpp)
 
 Typed layouts use MangoHud's ordered renderer and emit each row key once.
 They pin the upstream preset to `-1` and point `MANGOHUD_PRESETSFILE` at
