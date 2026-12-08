@@ -67,6 +67,10 @@ Support applicable options for:
 - XWayland.
 - HDR.
 - MangoHud.
+  - Open v0.1.0 release requirement. Resolve the selected MangoHud monitoring
+    GPU automatically inside the UMU runtime, including when its device
+    visibility or order differs from the host. The release workflow must
+    work without user-supplied logs.
 - GameMode.
 - DXVK HUD.
 - FPS limits.

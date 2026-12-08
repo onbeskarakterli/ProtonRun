@@ -206,3 +206,12 @@ cause of the observed telemetry loss remains unknown.
 Portable tests cover the PCI-to-index mapping and the UMU command environment.
 Real-game validation of ProtonRun's model-name selection with the recorded
 log remains pending. [Verification commands and runtime limitations](advanced-graphics.md#verify-model-name-selection-on-arch-linux)
+
+
+### Compact MangoHud layout validation
+
+The maintainer validated the compact typed MangoHud layout on Arch Linux.
+FPS appeared first, followed by GPU telemetry, VRAM, CPU, RAM, and the
+frametime graph. RAM and VRAM appeared once each. This confirms the layout
+behavior observed on that setup. Automatic UMU monitoring GPU resolution
+remains open. [UMU diagnostic path and limits](advanced-graphics.md#umu-mapping-with-a-recorded-runtime-inventory)

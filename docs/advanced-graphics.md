@@ -165,15 +165,31 @@ VRAM, RAM, temperature, power, FPS, and frametime. Earlier `pci_dev` filtering
 lost GPU telemetry on this setup.
 
 The host comparison validates the saved observation against current DRM.
-ProtonRun cannot inspect the next game container before the MangoHud layer
-initializes. Use a fresh capture after setup changes. Automatic and All
-remain available if the runtime exposes a different inventory, or if you
-cannot obtain one complete debug inventory. Automatic UMU GPU identity
-resolution remains an outstanding requirement, including for divergent
-inventories. The final user workflow and future GUI must resolve identities
-without asking users to locate or provide logs. Portable tests exercise the mapping and command
-environment with synthetic logs and a test UMU launcher. The maintainer's
-hardware results establish the underlying MangoHud behavior.
+Automatic UMU GPU identity resolution remains open. In the reviewed UMU
+1.4.4 launch path, `build_command` hands the manifest-built runtime and
+Proton command directly to the launcher. ProtonRun would need a supported
+hook after the game container's mounts and graphics providers are set up,
+but before Proton starts Wine, so it can resolve the runtime PCI identity
+and pass `gpu_list` to that same game process.
+
+- Native passthrough (`UMU_NO_PROTON=1`) resolves the runtime, then replaces
+  the Proton compatibility tool with a passthrough tool. Probing that
+  invocation would observe a separate container, with no guarantee that
+  the game sees the same render nodes or MangoHud layer.
+- Container re-entry (`UMU_CONTAINER_NSENTER=1`) searches for an existing
+  launcher service and switches to `runinprefix` when it finds one. It
+  cannot probe a fresh game container before the first launch.
+- A host-side wrapper runs before Pressure Vessel sets up the runtime.
+  Inspecting the running game would be too late to supply its initial
+  MangoHud environment.
+
+Use a fresh diagnostic capture after setup changes. Automatic and All
+monitoring remain available without a log, including if the runtime exposes
+a different inventory. Specific and Follow continue to require matching
+diagnostic evidence for UMU. The final workflow must resolve the runtime
+identity without a user-provided log.
+[UMU 1.4.4 command and passthrough handling](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_run.py) ·
+[UMU 1.4.4 manifest command assembly](https://github.com/Open-Wine-Components/umu-launcher/blob/1.4.4/umu/umu_runtime.py)
 
 Simultaneous typed DXVK and MangoHud overlays require `allow_dual_hud=on`. ProtonRun
 rejects multiple positive typed FPS limiters and detectable external
