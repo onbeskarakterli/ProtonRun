@@ -10,6 +10,19 @@ Keep the application lightweight, native, modular, and independent of desktop en
 
 Investigate and implement viable upstream-supported solutions before falling back to an unavailable capability. Prefer automatic resolution and safe recovery where the evidence supports them. If a technical blocker remains, document the alternatives examined and the concrete evidence, and keep the unresolved functionality open. Preserve correctness, modularity, and system integrity.
 
+## Forward compatibility and capability detection
+
+- Prefer capability-based detection over hardcoded version restrictions.
+- Do not reject newer dependency versions solely because they have not been explicitly listed.
+- Validate supported interfaces, options, argument values, and runtime capabilities.
+- Use version-specific restrictions only when justified by documented compatibility differences.
+- Centralize upstream compatibility logic in dedicated adapters.
+- Prefer stable upstream interfaces over internal implementation details.
+- Handle missing or changed capabilities gracefully without disabling unrelated functionality.
+- Add regression tests for older, current, newer, and unknown dependency versions.
+- Avoid requiring source code changes for routine upstream updates whenever technically possible.
+- Never assume that a newer version is compatible without sufficient evidence.
+
 ## Strict modularity requirements
 
 Modularity is mandatory.
